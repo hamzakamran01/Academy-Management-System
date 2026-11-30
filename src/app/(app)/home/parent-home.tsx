@@ -1,9 +1,9 @@
 import { BookOpen, ChevronRight, GraduationCap, Megaphone, NotebookPen } from "lucide-react";
 import Link from "next/link";
-import { ChildHero, HeroStat } from "@/components/parent/child-hero";
+import { ChildHero, HeroStat, HeroStats } from "@/components/parent/child-hero";
 import { DueChip } from "@/components/parent/due-chip";
 import { LogBody } from "@/components/teaching-log";
-import { Card, SectionTitle } from "@/components/ui/card";
+import { Card, SectionLink, SectionTitle } from "@/components/ui/card";
 import { EmptyState, Notice } from "@/components/ui/feedback";
 import { cn } from "@/lib/cn";
 import { addDays, todayPkt } from "@/lib/dates";
@@ -38,7 +38,7 @@ export function ParentHome({ d }: { d: D }) {
   return (
     <div className="space-y-6">
       <ChildHero kids={d.kids} child={child} basePath="/home">
-        <div className="grid grid-cols-3 gap-2">
+        <HeroStats>
           <HeroStat
             href={`/results?${q}`}
             label="Latest test"
@@ -55,36 +55,27 @@ export function ParentHome({ d }: { d: D }) {
             href={`/fees?${q}`}
             label="Fees"
             value={d.due > 0 ? formatMoney(d.due) : fee?.status === "paid" || (fee && d.due === 0) ? "Paid" : "—"}
-            sub={d.due > 0 ? (d.unpaidMonths > 1 ? `${d.unpaidMonths} months due` : "Due now") : fee ? `${monthName} clear` : "Not issued"}
+            sub={d.due > 0 ? (d.unpaidMonths > 1 ? `${d.unpaidMonths} months due · pay at the office` : "Due now · pay at the office") : fee ? `${monthName} is clear` : "Not issued yet"}
           />
-        </div>
+        </HeroStats>
       </ChildHero>
 
       {child.readOnly && <Notice tone="warning">{child.name} has left the academy. You can view their records for 30 days.</Notice>}
 
       {homework.length > 0 && (
         <section aria-labelledby="hw-title">
-          <SectionTitle
-            action={
-              <Link href={`/homework?${q}`} className="text-[13px] font-semibold text-primary hover:underline">
-                All homework
-              </Link>
-            }
-          >
+          <SectionTitle icon={NotebookPen} tone="homework" action={<SectionLink href={`/homework?${q}`}>All</SectionLink>}>
             <span id="hw-title">Homework due</span>
           </SectionTitle>
           <Card className="overflow-hidden">
             <ul className="divide-y divide-border">
               {homework.map((h) => (
-                <li key={h.id} className="flex items-start gap-3 px-4 py-3.5">
-                  <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success-fg">
-                    <NotebookPen className="size-[18px]" aria-hidden />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-semibold text-muted">{h.subjectName}</p>
-                    <p className="line-clamp-2 text-[15px] leading-6 [overflow-wrap:anywhere]">{h.text}</p>
+                <li key={h.id} className="px-4 py-3.5">
+                  <div className="mb-1 flex items-center justify-between gap-3">
+                    <p className="min-w-0 text-[15px] font-semibold">{h.subjectName}</p>
+                    <DueChip date={h.dueDate} today={today} />
                   </div>
-                  <DueChip date={h.dueDate} today={today} />
+                  <p className="text-[15px] leading-6 text-fg/85 [overflow-wrap:break-word]">{h.text}</p>
                 </li>
               ))}
             </ul>
@@ -93,13 +84,7 @@ export function ParentHome({ d }: { d: D }) {
       )}
 
       <section aria-labelledby="taught-title">
-        <SectionTitle
-          action={
-            <Link href={`/progress?${q}`} className="text-[13px] font-semibold text-primary hover:underline">
-              See all
-            </Link>
-          }
-        >
+        <SectionTitle icon={BookOpen} tone="class" action={<SectionLink href={`/progress?${q}`}>See all</SectionLink>}>
           <span id="taught-title">What was taught</span>
         </SectionTitle>
         <Card className="overflow-hidden">
@@ -109,12 +94,12 @@ export function ParentHome({ d }: { d: D }) {
                 <li key={s.subjectName} className="relative flex gap-3.5 py-3">
                   {/* timeline rail */}
                   <span className="relative flex w-3 shrink-0 justify-center" aria-hidden>
-                    <span className={cn("mt-1.5 size-2.5 rounded-full ring-4 ring-surface", s.entry.date === today ? "bg-primary" : "bg-border-strong")} />
+                    <span className={cn("mt-1.5 size-2.5 rounded-full ring-4 ring-surface", s.entry.date === today ? "bg-[var(--class)]" : "bg-border-strong")} />
                     {i < recent.length - 1 && <span className="absolute top-5 -bottom-4 w-px bg-border" />}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex items-center justify-between gap-3">
-                      <p className="min-w-0 truncate text-[15px] font-semibold">{s.subjectName}</p>
+                      <p className="min-w-0 text-[15px] font-semibold">{s.subjectName}</p>
                       <DayChip date={s.entry.date} today={today} />
                     </div>
                     <LogBody log={s.entry} clamp />
@@ -144,28 +129,19 @@ export function ParentHome({ d }: { d: D }) {
 
       {d.announcement && (
         <section aria-labelledby="news-title">
-          <SectionTitle
-            action={
-              <Link href="/announcements" className="text-[13px] font-semibold text-primary hover:underline">
-                All notices
-              </Link>
-            }
-          >
+          <SectionTitle icon={Megaphone} tone="notice" action={<SectionLink href="/announcements">All</SectionLink>}>
             <span id="news-title">From the academy</span>
           </SectionTitle>
           <Link
             href={`/announcements#a-${d.announcement.id}`}
             className="group flex items-start gap-3.5 rounded-2xl border border-border bg-surface p-4 shadow-card transition-[background-color,transform] hover:bg-surface-2 active:scale-[0.99]"
           >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-soft-fg">
-              <Megaphone className="size-5" aria-hidden />
-            </span>
             <div className="min-w-0 flex-1">
-              <p className="font-semibold [overflow-wrap:anywhere]">{d.announcement.title}</p>
-              <p className="mt-0.5 line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]">{d.announcement.body}</p>
+              <p className="font-semibold [overflow-wrap:break-word]">{d.announcement.title}</p>
+              <p className="mt-0.5 line-clamp-3 text-sm text-muted [overflow-wrap:break-word]">{d.announcement.body}</p>
               <p className="mt-1.5 text-xs text-subtle">{formatRelative(d.announcement.publishedAt)}</p>
             </div>
-            <ChevronRight className="mt-2.5 size-5 shrink-0 text-subtle transition-transform group-hover:translate-x-0.5" aria-hidden />
+            <ChevronRight className="mt-0.5 size-5 shrink-0 text-subtle transition-transform group-hover:translate-x-0.5" aria-hidden />
           </Link>
         </section>
       )}
@@ -176,7 +152,7 @@ export function ParentHome({ d }: { d: D }) {
 function DayChip({ date, today }: { date: string; today: string }) {
   const label = date === today ? "Today" : date === addDays(today, -1) ? "Yesterday" : formatDate(date).slice(0, 6);
   return (
-    <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", date === today ? "bg-primary-soft text-primary-soft-fg" : "bg-surface-2 text-muted")}>
+    <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", date === today ? "bg-[var(--class-soft)] text-[var(--class-fg)]" : "bg-surface-2 text-muted")}>
       {label}
     </span>
   );

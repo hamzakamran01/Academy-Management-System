@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, type LucideIcon } from "lucide-react";
+import type { DomainTone } from "./hero";
 import { cn } from "@/lib/cn";
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
@@ -59,11 +60,44 @@ export function CardLink({
   );
 }
 
-export function SectionTitle({ children, action, className }: { children: ReactNode; action?: ReactNode; className?: string }) {
+/**
+ * Section heading. With `icon` it gets a small chip in the section's domain
+ * colour (`tone`), so the same area looks the same on every screen.
+ */
+export function SectionTitle({
+  children,
+  action,
+  className,
+  icon: Icon,
+  tone,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+  className?: string;
+  icon?: LucideIcon;
+  tone?: DomainTone;
+}) {
   return (
-    <div className={cn("flex items-end justify-between gap-3 px-0.5 pb-2.5 pt-1", className)}>
-      <h2 className="text-[15px] font-semibold tracking-tight text-fg">{children}</h2>
-      {action}
+    <div data-tone={tone} className={cn("flex items-center justify-between gap-3 px-0.5 pb-2.5 pt-1", className)}>
+      <h2 className="flex min-w-0 items-center gap-2 text-base font-semibold tracking-tight text-fg">
+        {Icon && (
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-tone-soft text-tone-fg">
+            <Icon className="size-4" aria-hidden />
+          </span>
+        )}
+        <span className="min-w-0">{children}</span>
+      </h2>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
+  );
+}
+
+/** "See all" style link for a SectionTitle action. */
+export function SectionLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex h-8 items-center gap-0.5 rounded-full px-2.5 text-[13px] font-semibold text-primary transition-colors hover:bg-primary-soft active:bg-primary-soft">
+      {children}
+      <ChevronRight className="size-3.5" aria-hidden />
+    </Link>
   );
 }

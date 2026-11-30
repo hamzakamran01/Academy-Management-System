@@ -50,8 +50,26 @@
   --hero-from: oklch(0.45 0.2 268);
   --hero-to: oklch(0.34 0.16 286);
   --hero-glow: oklch(0.72 0.16 250 / 0.45);
+  --hero-shade: oklch(0.3 0.12 290 / 0.5);
   --hero-fg: oklch(0.99 0 0);
   --hero-muted: oklch(0.9 0.04 270);
+
+  /* ── Domain palette ─────────────────────────────────────────────────────
+     One fixed colour per area of the app, used the same way everywhere:
+     hero surface, section icon chip, list icon. Status colours
+     (success/warning/danger) stay separate and only ever mean status.
+       brand    indigo   Home, people, classes
+       results  violet   Tests, marks, grades
+       class    teal     In class, teaching logs
+       homework amber    Homework
+       fees     emerald  Fees, salary, finance
+       notice   rose     Announcements, notifications            */
+  --brand: oklch(0.5 0.2 268);      --brand-soft: oklch(0.95 0.035 268);   --brand-fg: oklch(0.42 0.18 268);
+  --results: oklch(0.52 0.21 300);  --results-soft: oklch(0.95 0.04 305); --results-fg: oklch(0.44 0.19 300);
+  --class: oklch(0.58 0.11 200);    --class-soft: oklch(0.95 0.035 195);  --class-fg: oklch(0.42 0.09 205);
+  --homework: oklch(0.7 0.15 65);   --homework-soft: oklch(0.96 0.05 75); --homework-fg: oklch(0.47 0.12 55);
+  --fees: oklch(0.56 0.13 160);     --fees-soft: oklch(0.95 0.045 160);   --fees-fg: oklch(0.4 0.1 162);
+  --notice: oklch(0.58 0.19 15);    --notice-soft: oklch(0.95 0.03 15);   --notice-fg: oklch(0.47 0.17 15);
 
   /* Avatar palette: one calm family, never alarm colours */
   --av-1-bg: oklch(0.93 0.045 268); --av-1-fg: oklch(0.42 0.16 268);
@@ -104,8 +122,16 @@
   --hero-from: oklch(0.38 0.15 268);
   --hero-to: oklch(0.27 0.11 288);
   --hero-glow: oklch(0.6 0.15 250 / 0.35);
+  --hero-shade: oklch(0.2 0.08 290 / 0.5);
   --hero-fg: oklch(0.98 0 0);
   --hero-muted: oklch(0.86 0.04 270);
+
+  --brand: oklch(0.68 0.16 268);    --brand-soft: oklch(0.3 0.07 268);    --brand-fg: oklch(0.86 0.08 268);
+  --results: oklch(0.7 0.17 300);   --results-soft: oklch(0.3 0.08 300);  --results-fg: oklch(0.87 0.09 300);
+  --class: oklch(0.72 0.11 200);    --class-soft: oklch(0.29 0.05 205);   --class-fg: oklch(0.87 0.07 195);
+  --homework: oklch(0.8 0.14 75);   --homework-soft: oklch(0.31 0.06 65); --homework-fg: oklch(0.88 0.1 80);
+  --fees: oklch(0.72 0.13 160);     --fees-soft: oklch(0.29 0.05 160);    --fees-fg: oklch(0.87 0.09 160);
+  --notice: oklch(0.72 0.16 15);    --notice-soft: oklch(0.31 0.07 15);   --notice-fg: oklch(0.88 0.08 15);
 
   --av-1-bg: oklch(0.32 0.07 268); --av-1-fg: oklch(0.88 0.07 268);
   --av-2-bg: oklch(0.32 0.07 300); --av-2-fg: oklch(0.88 0.07 300);
@@ -114,6 +140,35 @@
   --av-5-bg: oklch(0.33 0.05 70);  --av-5-fg: oklch(0.9 0.07 75);
   color-scheme: dark;
 }
+
+/* A section of the page takes one domain colour with data-tone="…": its
+   --tone/--tone-soft/--tone-fg and (for heroes) its gradient follow. */
+:root, [data-tone="brand"] { --tone: var(--brand); --tone-soft: var(--brand-soft); --tone-fg: var(--brand-fg); }
+[data-tone="results"] {
+  --tone: var(--results); --tone-soft: var(--results-soft); --tone-fg: var(--results-fg);
+  --hero-from: oklch(0.47 0.2 296); --hero-to: oklch(0.33 0.15 312);
+  --hero-glow: oklch(0.75 0.15 320 / 0.4); --hero-shade: oklch(0.28 0.12 285 / 0.55); --hero-muted: oklch(0.9 0.04 305);
+}
+[data-tone="class"] {
+  --tone: var(--class); --tone-soft: var(--class-soft); --tone-fg: var(--class-fg);
+  --hero-from: oklch(0.5 0.1 200); --hero-to: oklch(0.34 0.09 232);
+  --hero-glow: oklch(0.8 0.1 180 / 0.4); --hero-shade: oklch(0.28 0.08 240 / 0.5); --hero-muted: oklch(0.92 0.03 200);
+}
+[data-tone="homework"] { --tone: var(--homework); --tone-soft: var(--homework-soft); --tone-fg: var(--homework-fg); }
+[data-tone="fees"] {
+  --tone: var(--fees); --tone-soft: var(--fees-soft); --tone-fg: var(--fees-fg);
+  --hero-from: oklch(0.49 0.12 158); --hero-to: oklch(0.32 0.08 190);
+  --hero-glow: oklch(0.82 0.13 140 / 0.38); --hero-shade: oklch(0.26 0.07 200 / 0.5); --hero-muted: oklch(0.92 0.04 160);
+}
+[data-tone="notice"] {
+  --tone: var(--notice); --tone-soft: var(--notice-soft); --tone-fg: var(--notice-fg);
+  --hero-from: oklch(0.5 0.18 12); --hero-to: oklch(0.34 0.13 345);
+  --hero-glow: oklch(0.8 0.12 40 / 0.38); --hero-shade: oklch(0.27 0.1 340 / 0.5); --hero-muted: oklch(0.92 0.03 15);
+}
+:root[data-theme="dark"] [data-tone="results"] { --hero-from: oklch(0.38 0.15 298); --hero-to: oklch(0.26 0.1 312); --hero-glow: oklch(0.6 0.14 320 / 0.3); }
+:root[data-theme="dark"] [data-tone="class"] { --hero-from: oklch(0.4 0.08 205); --hero-to: oklch(0.26 0.06 232); --hero-glow: oklch(0.65 0.09 180 / 0.3); }
+:root[data-theme="dark"] [data-tone="fees"] { --hero-from: oklch(0.4 0.09 160); --hero-to: oklch(0.25 0.06 190); --hero-glow: oklch(0.65 0.11 140 / 0.3); }
+:root[data-theme="dark"] [data-tone="notice"] { --hero-from: oklch(0.4 0.14 12); --hero-to: oklch(0.26 0.1 345); --hero-glow: oklch(0.62 0.11 40 / 0.3); }
 
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
@@ -149,6 +204,9 @@
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-grid: var(--chart-grid);
+  --color-tone: var(--tone);
+  --color-tone-soft: var(--tone-soft);
+  --color-tone-fg: var(--tone-fg);
 
   --radius-sm: 8px;
   --radius-md: 10px;
@@ -215,9 +273,17 @@
   .bg-hero {
     background:
       radial-gradient(90% 120% at 100% 0%, var(--hero-glow), transparent 55%),
-      radial-gradient(60% 80% at 0% 100%, oklch(0.3 0.12 290 / 0.5), transparent 60%),
+      radial-gradient(60% 80% at 0% 100%, var(--hero-shade), transparent 60%),
       linear-gradient(140deg, var(--hero-from), var(--hero-to));
     color: var(--hero-fg);
+  }
+  /* Hero numbers: two per row on phones (an odd last one takes the full row),
+     three per row once the hero is wide enough. Never truncates. */
+  .hero-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .hero-stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  @container (min-width: 470px) {
+    .hero-stats { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+    .hero-stats > :last-child:nth-child(odd) { grid-column: auto; }
   }
   .text-hero-muted { color: var(--hero-muted); }
   /* Frosted chip on top of the hero */

@@ -37,9 +37,9 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
   const earlier = paginate(items.filter((h) => h.dueDate < today), pageParam(sp.page), PAGE.list);
 
   return (
-    <>
+    <div data-tone="class">
       <PageHeader title="In class" bell />
-      <ChildHero kids={kids} child={child} basePath="/homework" compact />
+      <ChildHero kids={kids} child={child} basePath="/homework" compact tone="class" />
       <ClassTabs active="homework" studentId={child.id} homeworkDue={upcoming.length} />
       {groups.length === 0 ? (
         <EmptyState icon={CheckCircle2} title="No homework right now" description="Homework from teachers appears here, and you'll get a notification." />
@@ -47,22 +47,19 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
         <div className="space-y-6">
           {groups.map((g) => (
             <section key={g.label} id={g.past ? "earlier" : undefined} className="scroll-mt-20">
-              <SectionTitle>
+              <SectionTitle icon={NotebookPen} tone={g.past ? undefined : "homework"}>
                 {g.label} <span className="ms-1 text-sm font-medium text-muted">{g.items.length}</span>
               </SectionTitle>
               <Card className="overflow-hidden">
                 <ul className="divide-y divide-border">
                   {(g.past ? earlier.items : g.items).map((h) => (
-                    <li key={h.id} className={cn("flex items-start gap-3 px-4 py-3.5", g.past && "opacity-75")}>
-                      <span className={cn("mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl", g.past ? "bg-surface-2 text-muted" : "bg-success-soft text-success-fg")}>
-                        <NotebookPen className="size-[18px]" aria-hidden />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[13px] font-semibold text-muted">{h.subjectName}</p>
-                        <p className="whitespace-pre-line text-[15px] leading-6 [overflow-wrap:anywhere]">{h.text}</p>
-                        {h.givenOn && <p className="mt-1 text-xs text-subtle">Given {formatDate(h.givenOn)}</p>}
+                    <li key={h.id} className={cn("px-4 py-3.5", g.past && "opacity-75")}>
+                      <div className="mb-1 flex items-center justify-between gap-3">
+                        <p className="min-w-0 text-[15px] font-semibold">{h.subjectName}</p>
+                        <DueChip date={h.dueDate} today={today} />
                       </div>
-                      <DueChip date={h.dueDate} today={today} />
+                      <p className="whitespace-pre-line text-[15px] leading-6 text-fg/85 [overflow-wrap:break-word]">{h.text}</p>
+                      {h.givenOn && <p className="mt-1.5 text-xs text-subtle">Given {formatDate(h.givenOn)}</p>}
                     </li>
                   ))}
                 </ul>
@@ -72,6 +69,6 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }

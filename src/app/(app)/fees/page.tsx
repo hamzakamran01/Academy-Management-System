@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MonthPicker } from "@/components/month-picker";
 import { ChildHero } from "@/components/parent/child-hero";
-import { Hero, HeroStat } from "@/components/ui/hero";
+import { Hero, HeroStat, HeroStats } from "@/components/ui/hero";
 import { ScoreRing } from "@/components/ui/score";
 import { cn } from "@/lib/cn";
 import { PAGE, pageHref, pageParam, paginate } from "@/lib/paginate";
@@ -71,7 +71,7 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
         </Card>
       ) : (
         <>
-          <Hero className="mb-5">
+          <Hero className="mb-5" tone="fees">
             <div className="flex items-center gap-4">
               <ScoreRing pct={pctPaid} size={76} stroke={7} onHero />
               <div className="min-w-0 flex-1">
@@ -82,14 +82,14 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
                 </p>
               </div>
             </div>
-            <div className="mt-4 grid grid-cols-3 gap-2">
+            <HeroStats className="mt-4">
               <HeroStat label="Paid" value={String(o.totals.paid)} sub="students" />
-              <HeroStat href="/fees/unpaid" label="Unpaid" value={String(o.totals.unpaid)} sub="students" />
+              <HeroStat href="/fees/unpaid" label="Unpaid" value={String(o.totals.unpaid)} sub="students · tap to see" />
               <HeroStat label="Waived" value={String(o.totals.waived)} sub="this month" />
-            </div>
+            </HeroStats>
           </Hero>
 
-          <SectionTitle>By class</SectionTitle>
+          <SectionTitle icon={Wallet} tone="fees">By class</SectionTitle>
           {o.classes.length === 0 ? (
             <EmptyState icon={Wallet} title="No classes" description="You're not assigned to any class yet." />
           ) : (
@@ -105,7 +105,7 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
                     >
                       <div className="flex items-center gap-3">
                         <ClassBadge name={c.name} size="sm" />
-                        <p className="min-w-0 flex-1 truncate font-semibold">{c.name}</p>
+                        <p className="min-w-0 flex-1 font-semibold leading-5">{c.name}</p>
                         <ChevronRight className="size-5 shrink-0 text-subtle transition-transform group-hover:translate-x-0.5" aria-hidden />
                       </div>
                       <p className="mt-1 text-[13px] text-muted">
@@ -142,9 +142,9 @@ async function ParentFees({ ctx, studentId, page }: { ctx: Awaited<ReturnType<ty
   const paidTotal = mine.reduce((sum, r) => sum + (r.status === "paid" ? r.amount : 0) + (r.paperAmount != null && r.paperPaidAt ? r.paperAmount : 0), 0);
 
   return (
-    <>
+    <div data-tone="fees">
       <PageHeader title="Fees" bell />
-      <ChildHero kids={kids} child={child} basePath="/fees" compact>
+      <ChildHero kids={kids} child={child} basePath="/fees" compact tone="fees">
         {mine.length > 0 &&
           (due > 0 ? (
             <div className="glass flex items-center gap-3 rounded-2xl p-3.5">
@@ -152,7 +152,9 @@ async function ParentFees({ ctx, studentId, page }: { ctx: Awaited<ReturnType<ty
                 <CircleAlert className="size-6" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="tabular text-2xl font-bold leading-8 tracking-tight">{formatMoney(due)} due</p>
+                <p className="tabular text-2xl font-bold leading-8 tracking-tight">
+                  {formatMoney(due)} <span className="text-lg font-semibold opacity-80">due</span>
+                </p>
                 <p className="text-hero-muted text-[13px]">
                   {unpaid.length} month{unpaid.length === 1 ? "" : "s"} unpaid · please pay at the academy office
                 </p>
@@ -171,7 +173,7 @@ async function ParentFees({ ctx, studentId, page }: { ctx: Awaited<ReturnType<ty
           ))}
       </ChildHero>
 
-      <SectionTitle>
+      <SectionTitle icon={Receipt} tone="fees">
         <span id="months" className="scroll-mt-20">Month by month</span>
       </SectionTitle>
       {!mine.length ? (
@@ -222,6 +224,6 @@ async function ParentFees({ ctx, studentId, page }: { ctx: Awaited<ReturnType<ty
         </Card>
       )}
       <Pagination page={pg.page} pageSize={PAGE.months} total={pg.total} href={pageHref("/fees", { student: child.id }, "months")} />
-    </>
+    </div>
   );
 }

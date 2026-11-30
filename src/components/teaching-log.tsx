@@ -16,12 +16,12 @@ export function LogBody({ log, clamp = false, className }: { log: LogView; clamp
           <CircleSlash className="size-4 shrink-0" aria-hidden /> No class · {REASON_LABEL[log.noClassReason]}
         </p>
       ) : (
-        <p className={cn("whitespace-pre-line text-[15px] leading-6 [overflow-wrap:anywhere]", clamp && "line-clamp-3")}>{log.taught}</p>
+        <p className={cn("whitespace-pre-line text-[15px] leading-6 [overflow-wrap:break-word]", clamp && "line-clamp-3")}>{log.taught}</p>
       )}
       {log.homework && (
-        <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-success-soft/60 px-2.5 py-1.5 text-[13px] leading-5 text-success-fg">
+        <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-[var(--homework-soft)] px-2.5 py-1.5 text-[13px] leading-5 text-[var(--homework-fg)]">
           <NotebookPen className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <span className={cn("[overflow-wrap:anywhere]", clamp && "line-clamp-2")}>
+          <span className={cn("min-w-0 [overflow-wrap:break-word]", clamp && "line-clamp-2")}>
             <span className="font-semibold">Homework:</span> {log.homework}
           </span>
         </p>

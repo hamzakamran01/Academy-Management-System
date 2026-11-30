@@ -1,6 +1,6 @@
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, GraduationCap, Minus, Trophy } from "lucide-react";
 import Link from "next/link";
-import { ChildHero, HeroStat } from "@/components/parent/child-hero";
+import { ChildHero, HeroStat, HeroStats } from "@/components/parent/child-hero";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, SectionTitle } from "@/components/ui/card";
@@ -65,9 +65,9 @@ export async function ParentResults({
   const weakest = ranked.length > 1 ? ranked[0] : undefined;
 
   return (
-    <>
+    <div data-tone="results">
       <PageHeader title="Results" bell />
-      <ChildHero kids={kids} child={child} basePath="/results" compact>
+      <ChildHero kids={kids} child={child} basePath="/results" compact tone="results">
         {r.items.length > 0 && (
           <>
             <div className="glass flex items-center gap-4 rounded-2xl p-3.5">
@@ -83,7 +83,7 @@ export async function ParentResults({
                 </p>
               </div>
             </div>
-            <div className="mt-2 grid grid-cols-3 gap-2">
+            <HeroStats className="mt-2">
               <HeroStat
                 label={month ? monthLabel(month.key) : "This month"}
                 value={month ? formatPercent(month.avg) : "—"}
@@ -100,8 +100,8 @@ export async function ParentResults({
                 }
               />
               <HeroStat label="Above class avg" value={compared ? `${beat}/${compared}` : "—"} sub={compared ? "tests" : "Not shown"} />
-              <HeroStat label="Needs most work" value={weakest ? weakest.subjectName : "—"} sub={weakest ? formatPercent(weakest.average) : undefined} />
-            </div>
+              <HeroStat label="Needs most work" value={weakest ? weakest.subjectName : "—"} sub={weakest ? `Average ${formatPercent(weakest.average)}` : undefined} />
+            </HeroStats>
           </>
         )}
       </ChildHero>
@@ -126,7 +126,7 @@ export async function ParentResults({
           )}
         </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -144,16 +144,19 @@ function SubjectGrid({ subjects, pass, base }: { subjects: Subject[]; pass: numb
               href={`${base}&subject=${encodeURIComponent(s.subjectName)}`}
               className="group flex h-full flex-col rounded-2xl border border-border bg-surface p-3.5 shadow-card transition-[background-color,transform,box-shadow] hover:shadow-raised active:scale-[0.98]"
             >
-              <div className="flex items-start justify-between gap-2">
-                <p className="min-w-0 text-[15px] font-semibold leading-5 [overflow-wrap:anywhere]">{s.subjectName}</p>
-                <GradePill grade={s.grade} band={band} size="sm" />
-              </div>
+              {/* Name gets the full width so long subjects wrap at spaces, never mid-word */}
+              <p className="text-[15px] font-semibold leading-5 [hyphens:auto] [overflow-wrap:break-word]" lang="en">
+                {s.subjectName}
+              </p>
               {s.subjectName === topName && (
-                <span className="mt-1.5 inline-flex h-5 w-fit items-center gap-1 rounded-full bg-warning-soft px-2 text-[11px] font-bold text-warning-fg">
+                <span className="mt-1.5 inline-flex h-5 w-fit items-center gap-1 rounded-full bg-[var(--homework-soft)] px-2 text-[11px] font-bold text-[var(--homework-fg)]">
                   <Trophy className="size-3" aria-hidden /> Top subject
                 </span>
               )}
-              <p className={cn("tabular mt-auto pt-3 text-2xl font-bold leading-8 tracking-tight", bandClasses(band).text)}>{formatPercent(s.average)}</p>
+              <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+                <p className={cn("tabular text-2xl font-bold leading-8 tracking-tight", bandClasses(band).text)}>{formatPercent(s.average)}</p>
+                <GradePill grade={s.grade} band={band} size="sm" />
+              </div>
               <ScoreBar pct={s.average} band={band} className="mt-2" />
               <p className="mt-2 flex min-h-4 items-center gap-1 text-xs text-muted">
                 {delta != null ? <Trend delta={delta} /> : `${s.count} test${s.count === 1 ? "" : "s"}`}
@@ -180,7 +183,7 @@ function SubjectDetail({ s, tests, pass, studentId, page, highlight }: { s: Subj
         <div className="flex items-center gap-3.5">
           <ScoreRing pct={s.average} size={64} stroke={6} band={band} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-lg font-bold tracking-tight">{s.subjectName}</p>
+            <p className="text-lg font-bold leading-6 tracking-tight">{s.subjectName}</p>
             <p className="text-[13px] text-muted">
               {s.count} test{s.count === 1 ? "" : "s"}
               {best && ` · best ${best.pct}%`}
@@ -221,13 +224,13 @@ function TestList({ tests, pass, page, href, highlight, hideSubject = false }: {
             return (
               <li key={t.assessmentId} id={`t-${t.assessmentId}`} className={cn("px-3.5 py-3 sm:px-4", highlight === t.assessmentId && "bg-primary-soft/50")}>
                 <div className="flex items-center gap-3">
-                  <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-xl bg-surface-2 leading-none" aria-hidden>
+                  <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-xl bg-[var(--results-soft)] leading-none text-[var(--results-fg)]" aria-hidden>
                     <span className="tabular text-base font-bold">{day}</span>
-                    <span className="mt-0.5 text-[10px] font-semibold uppercase text-muted">{mon}</span>
+                    <span className="mt-0.5 text-[10px] font-semibold uppercase opacity-80">{mon}</span>
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-semibold">{hideSubject ? t.title : t.subjectName}</p>
-                    <p className="truncate text-xs text-muted">
+                    <p className="line-clamp-2 text-[15px] font-semibold leading-5">{hideSubject ? t.title : t.subjectName}</p>
+                    <p className="mt-0.5 line-clamp-2 text-xs text-muted">
                       {hideSubject ? TYPE_LABEL[t.type] : t.title}
                       {t.position != null && ` · ${ordinal(t.position)} of ${t.outOf}`}
                     </p>

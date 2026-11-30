@@ -2,6 +2,7 @@ import { Lock } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import type { DomainTone } from "@/components/ui/hero";
 import { KidAvatar } from "./kid-avatar";
 
 export type HeroChild = { id: string; name: string; gender?: string | null; className: string | null; rollNo?: string | null; readOnly?: boolean };
@@ -18,6 +19,7 @@ export function ChildHero({
   basePath,
   children,
   compact = false,
+  tone = "brand",
 }: {
   kids: HeroChild[];
   child: HeroChild;
@@ -25,10 +27,12 @@ export function ChildHero({
   basePath: string;
   children?: ReactNode;
   compact?: boolean;
+  /** Domain colour of the page this hero heads (Results violet, Fees emerald…). */
+  tone?: DomainTone;
 }) {
   const sep = basePath.includes("?") ? "&" : "?";
   return (
-    <section className="bg-hero relative mb-5 overflow-hidden rounded-[22px] shadow-raised" aria-label={`${child.name}`}>
+    <section data-tone={tone} className="bg-hero @container relative mb-5 overflow-hidden rounded-[22px] shadow-raised" aria-label={`${child.name}`}>
       <div className="relative p-4 sm:p-5">
         {kids.length > 1 && (
           <nav className="no-scrollbar -mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1" aria-label="Choose child">
@@ -57,8 +61,8 @@ export function ChildHero({
         <div className="flex items-center gap-3.5">
           <KidAvatar gender={child.gender} size={compact ? 48 : 60} ring />
           <div className="min-w-0 flex-1">
-            <p className={cn("truncate font-bold tracking-tight", compact ? "text-lg leading-6" : "text-xl leading-7")}>{child.name}</p>
-            <p className="text-hero-muted mt-0.5 truncate text-[13px] font-medium">
+            <p className={cn("font-bold tracking-tight [overflow-wrap:break-word]", compact ? "text-lg leading-6" : "text-xl leading-7")}>{child.name}</p>
+            <p className="text-hero-muted mt-0.5 text-[13px] font-medium leading-[18px]">
               {child.className ?? "No class"}
               {child.rollNo ? ` · Roll no. ${child.rollNo}` : ""}
             </p>
@@ -76,4 +80,4 @@ export function ChildHero({
   );
 }
 
-export { HeroStat } from "@/components/ui/hero";
+export { HeroStat, HeroStats } from "@/components/ui/hero";

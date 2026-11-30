@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronRight, CircleDashed, ClipboardList, FilePlus2, Flame, GraduationCap, PenLine } from "lucide-react";
+import { CheckCircle2, ChevronRight, CircleDashed, ClipboardList, FilePlus2, Flame, GraduationCap, Library, PenLine } from "lucide-react";
 import Link from "next/link";
 import { ClassBadge } from "@/components/class-badge";
 import { Mascot } from "@/components/mascot";
@@ -7,7 +7,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { ProgressBar } from "@/components/ui/data";
 import { ScoreRing } from "@/components/ui/score";
-import { HeroStat } from "@/components/ui/hero";
+import { HeroStat, HeroStats } from "@/components/ui/hero";
 import { EmptyState, Notice } from "@/components/ui/feedback";
 import { cn } from "@/lib/cn";
 import type { teacherDashboard } from "@/server/modules/dashboards";
@@ -79,17 +79,17 @@ function ClassMenu({ d, classes, drafts }: { d: D; classes: TeacherClass[]; draf
           <p className="text-hero-muted mb-2 text-xs font-medium">Last {log.strip.length} working days</p>
           <DayStrip size="sm" days={log.strip.map((x) => ({ date: x.date, state: x.done ? "done" : x.partial ? "partial" : x.date === log.today ? "open" : "missed" }))} />
         </div>
-        <div className="mt-2 grid grid-cols-3 gap-2">
+        <HeroStats className="mt-2">
           <HeroStat label="Logs left" value={String(total - done)} sub="today" />
-          <HeroStat href="/results?tab=draft" label="Tests to finish" value={String(drafts.length)} sub={drafts.length ? "tap to enter" : "all clear"} />
-          <HeroStat href="/my-progress" label="Streak" value={`${log.streak}d`} sub="My logs" />
-        </div>
+          <HeroStat href="/results?tab=draft" label="Tests to finish" value={String(drafts.length)} sub={drafts.length ? "tap to enter marks" : "all clear"} />
+          <HeroStat href="/my-progress" label="Logging streak" value={`${log.streak} day${log.streak === 1 ? "" : "s"}`} sub="See my logs" />
+        </HeroStats>
       </section>
 
       <DraftsNotice drafts={drafts} />
 
       <section aria-labelledby="classes-title">
-        <SectionTitle>
+        <SectionTitle icon={Library} tone="class">
           <span id="classes-title">Choose a class</span>
         </SectionTitle>
         <ul className="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -104,8 +104,8 @@ function ClassMenu({ d, classes, drafts }: { d: D; classes: TeacherClass[]; draf
                   <div className="mb-4 flex items-center gap-3.5">
                     <ClassBadge name={c.name} size="lg" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-base font-semibold">{c.name}</span>
-                      <span className="block truncate text-[13px] text-muted">{c.items.map((i) => i.subjectName).join(" · ")}</span>
+                      <span className="block text-base font-semibold leading-5">{c.name}</span>
+                      <span className="mt-0.5 block text-[13px] leading-[18px] text-muted">{c.items.map((i) => i.subjectName).join(" · ")}</span>
                     </span>
                     <ChevronRight className="size-5 shrink-0 text-subtle transition-transform group-hover:translate-x-0.5" aria-hidden />
                   </div>
@@ -194,7 +194,7 @@ function ClassScreen({ d, classes, active }: { d: D; classes: TeacherClass[]; ac
             <li key={s.id}>
               <Card className={cn("flex h-full flex-col p-4", !s.log && log.isWorkingDay && "border-primary/30")}>
                 <div className="flex items-start justify-between gap-3">
-                  <p className="min-w-0 truncate text-base font-semibold">{s.subjectName}</p>
+                  <p className="min-w-0 text-base font-semibold leading-6">{s.subjectName}</p>
                   <LogPill logged={!!s.log} />
                 </div>
                 {s.log ? (
@@ -242,7 +242,7 @@ function DraftsNotice({ drafts, hideClass = false }: { drafts: D["drafts"]; hide
 function MyLogsLink() {
   return (
     <Link href="/my-progress" className="flex items-center gap-3 rounded-xl border border-border bg-surface p-4 shadow-card transition-[background-color,transform] hover:bg-surface-2 active:scale-[0.99]">
-      <span className="flex size-10 items-center justify-center rounded-xl bg-primary-soft text-primary-soft-fg">
+      <span data-tone="class" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tone-soft text-tone-fg">
         <ClipboardList className="size-5" aria-hidden />
       </span>
       <span className="min-w-0 flex-1">

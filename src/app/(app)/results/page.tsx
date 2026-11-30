@@ -42,7 +42,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
   const sheetCs = classId ? options.filter((o) => o.classId === classId) : [];
 
   return (
-    <>
+    <div data-tone="results">
       <PageHeader
         title="Results"
         subtitle={ctx.role === "teacher" ? "Your tests and marks" : "Tests across all classes"}
@@ -52,7 +52,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
       />
       <form className="mb-2 flex gap-2" action="/results">
         <input type="hidden" name="tab" value={tab} />
-        <AutoSubmitSelect name="classId" defaultValue={classId ?? ""} className="h-10 w-auto min-w-40 text-sm" aria-label="Class">
+        <AutoSubmitSelect name="classId" defaultValue={classId ?? ""} className="h-10 w-full text-sm sm:w-auto sm:min-w-48" aria-label="Class">
           <option value="">All classes</option>
           {classes.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
@@ -92,16 +92,14 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
             return (
               <li key={a.id}>
                 <Link href={`/results/${a.id}`} className="group flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-surface-2 active:bg-surface-3 sm:px-4">
-                  <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-xl bg-surface-2 leading-none" aria-hidden>
+                  <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-xl bg-tone-soft leading-none text-tone-fg" aria-hidden>
                     <span className="tabular text-base font-bold">{day}</span>
-                    <span className="mt-0.5 text-[10px] font-semibold uppercase text-muted">{mon}</span>
+                    <span className="mt-0.5 text-[10px] font-semibold uppercase opacity-80">{mon}</span>
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-semibold">
-                      {a.subjectName} <span className="font-normal text-muted">· {a.className}</span>
-                    </p>
-                    <p className="truncate text-xs text-muted">
-                      {a.title} · out of {fmtMark(a.totalMarks)}
+                    <p className="text-[15px] font-semibold leading-5">{a.className}</p>
+                    <p className="mt-0.5 text-xs leading-4 text-muted">
+                      {a.subjectName} · {a.title} · out of {fmtMark(a.totalMarks)}
                     </p>
                     {(a.status !== "published" || live || a.correctionRequestedAt) && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -113,9 +111,9 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
                     )}
                   </div>
                   {a.status === "published" && a.avgPct != null && (
-                    <div className="w-16 shrink-0 text-end">
+                    <div className="w-14 shrink-0 text-end">
                       <p className={cn("tabular text-base font-bold leading-5", bandClasses(band).text)}>{Math.round(a.avgPct)}%</p>
-                      <p className="text-[11px] text-muted">class avg</p>
+                      <p className="text-[11px] leading-4 text-muted">avg</p>
                       <ScoreBar pct={a.avgPct} band={band} className="mt-1" />
                     </div>
                   )}
@@ -128,6 +126,6 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
         <Pagination page={pg.page} pageSize={PAGE.list} total={pg.total} href={pageHref("/results", { tab, classId })} />
         </>
       )}
-    </>
+    </div>
   );
 }

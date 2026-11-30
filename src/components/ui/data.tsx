@@ -41,11 +41,12 @@ export function StatTile({
           </span>
         )}
       </div>
-      <p className="tabular mt-1.5 truncate text-2xl font-bold tracking-tight">{value}</p>
+      {/* Scales with the tile, never truncates */}
+      <p className="tabular mt-1.5 text-xl font-bold leading-7 tracking-tight [overflow-wrap:break-word] @[170px]:text-2xl @[170px]:leading-8">{value}</p>
       {sub && <p className="mt-0.5 text-[13px] leading-[18px] text-muted">{sub}</p>}
     </>
   );
-  const cls = cn("block rounded-xl border border-border bg-surface p-4 shadow-card", className);
+  const cls = cn("@container block min-w-0 rounded-2xl border border-border bg-surface p-3.5 shadow-card sm:p-4", className);
   return href ? (
     <Link href={href} className={cn(cls, "transition-colors hover:bg-surface-2 active:bg-surface-3")}>
       {body}
@@ -158,8 +159,8 @@ export function ListRow({
     <>
       {leading}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-medium">{title}</div>
-        {subtitle && <div className="truncate text-[13px] text-muted">{subtitle}</div>}
+        <div className="line-clamp-2 text-[15px] font-medium leading-5 [overflow-wrap:break-word]">{title}</div>
+        {subtitle && <div className="mt-0.5 line-clamp-2 text-[13px] leading-[18px] text-muted">{subtitle}</div>}
       </div>
       {trailing && <div className="shrink-0">{trailing}</div>}
     </>

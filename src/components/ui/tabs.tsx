@@ -24,9 +24,9 @@ export function LinkTabs({ tabs, active, className }: { tabs: { key: string; lab
           >
             {t.label}
             {t.count != null && (
-              <span className={cn("rounded-full px-1.5 text-xs tabular", on ? "bg-primary-soft text-primary-soft-fg" : "bg-surface-3 text-muted")}>{t.count}</span>
+              <span className={cn("rounded-full px-1.5 text-xs tabular", on ? "bg-tone-soft text-tone-fg" : "bg-surface-3 text-muted")}>{t.count}</span>
             )}
-            {on && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" aria-hidden />}
+            {on && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-tone" aria-hidden />}
           </Link>
         );
       })}
@@ -55,9 +55,9 @@ export function Segmented({ items, active, className }: { items: { key: string; 
               on ? "bg-surface text-fg shadow-card" : "text-muted hover:text-fg",
             )}
           >
-            <span className="truncate">{t.label}</span>
+            <span className="min-w-0 truncate">{t.label}</span>
             {t.count != null && (
-              <span className={cn("tabular rounded-full px-1.5 text-xs", on ? "bg-primary-soft text-primary-soft-fg" : "bg-surface text-muted")}>{t.count}</span>
+              <span className={cn("tabular rounded-full px-1.5 text-xs", on ? "bg-tone-soft text-tone-fg" : "bg-surface text-muted")}>{t.count}</span>
             )}
           </Link>
         );

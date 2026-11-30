@@ -42,12 +42,14 @@ export function PageHeader({
           </Link>
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-bold tracking-tight lg:text-2xl">{title}</h1>
-          {subtitle && <p className="line-clamp-2 text-[13px] leading-[18px] text-muted lg:mt-0.5 lg:text-sm">{subtitle}</p>}
+          <h1 className="line-clamp-2 text-lg font-bold leading-6 tracking-tight [overflow-wrap:break-word] lg:text-2xl lg:leading-8">{title}</h1>
+          {/* Without actions the subtitle sits under the title; with actions it gets its own full-width line below. */}
+          {subtitle && !actions && <p className="text-[13px] leading-[18px] text-muted lg:mt-0.5 lg:text-sm">{subtitle}</p>}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
         {bell && <BellLink />}
       </div>
+      {subtitle && actions && <p className={cn("-mt-1 pb-2 text-[13px] leading-[18px] text-muted lg:mt-1 lg:pb-0 lg:text-sm", back && "ps-8")}>{subtitle}</p>}
     </header>
   );
 }

@@ -23,13 +23,13 @@ export default async function MySalaryPage({ searchParams }: { searchParams: Pro
   const paidYear = s.rows.filter((r) => r.status === "paid" && r.month.slice(0, 4) === new Date().getFullYear().toString()).reduce((a, r) => a + r.amount, 0);
   const pg = paginate(s.rows, pageParam(sp.page), PAGE.months);
   return (
-    <>
-      <PageHeader title="My salary" back="/more" />
-      <Hero className="mb-5">
+    <div data-tone="fees">
+      <PageHeader title="My salary" back={ctx.role === "teacher" ? undefined : "/more"} bell={ctx.role === "teacher"} />
+      <Hero className="mb-5" tone="fees">
         <p className="text-hero-muted text-xs font-medium">Monthly salary</p>
         <p className="tabular mt-0.5 text-[32px] font-bold leading-10 tracking-tight">{s.current ? formatMoney(s.current.amount) : "Not set"}</p>
         {s.current && <p className="text-hero-muted text-[13px]">Since {formatMonth(s.current.from)}</p>}
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-2 max-[340px]:grid-cols-1">
           <HeroStat label="Pending" value={pending.length ? formatMoney(pending.reduce((a, r) => a + r.amount, 0)) : "None"} sub={pending.length ? `${pending.length} month${pending.length === 1 ? "" : "s"}` : "All paid"} />
           <HeroStat label="Paid this year" value={formatMoney(paidYear)} />
         </div>
@@ -41,7 +41,7 @@ export default async function MySalaryPage({ searchParams }: { searchParams: Pro
         <EmptyState icon={Banknote} title="No salary months yet" />
       ) : (
         <>
-          <SectionTitle>
+          <SectionTitle icon={Banknote} tone="fees">
             <span id="months" className="scroll-mt-20">Month by month</span>
           </SectionTitle>
           <Card className="overflow-hidden">
@@ -63,6 +63,6 @@ export default async function MySalaryPage({ searchParams }: { searchParams: Pro
           <Pagination page={pg.page} pageSize={PAGE.months} total={pg.total} href={pageHref("/my-salary", {}, "months")} />
         </>
       )}
-    </>
+    </div>
   );
 }

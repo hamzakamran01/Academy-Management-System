@@ -2,9 +2,8 @@ import { AlertTriangle, ArrowRight, ChevronDown, ChevronRight, CircleDollarSign,
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Hero, HeroStat } from "@/components/ui/hero";
+import { Hero, HeroStat, HeroStats, type DomainTone } from "@/components/ui/hero";
 import { ScoreRing } from "@/components/ui/score";
-import { cn } from "@/lib/cn";
 import { Avatar, ProgressBar, StatTile } from "@/components/ui/data";
 import { DayStrip } from "@/components/teaching-log";
 import { formatMoney, formatMoneyCompact, formatMonth, formatPercent, formatRelative, formatTime } from "@/lib/format";
@@ -23,19 +22,19 @@ export function OwnerHome({ d }: { d: D }) {
         <Link href="/finance" className="group flex items-center gap-4 rounded-2xl" aria-label="Open finance summary">
           <ScoreRing pct={pct} size={80} stroke={7} onHero label={formatPercent(f.recoveryPct, 0)} />
           <div className="min-w-0 flex-1">
-            <p className="text-hero-muted text-xs font-medium">Recovered · {formatMonth(d.month)}</p>
-            <p className="tabular mt-0.5 truncate text-[28px] font-bold leading-9 tracking-tight sm:text-4xl">{formatMoney(f.recovered)}</p>
+            <p className="text-hero-muted text-xs font-medium">Fees recovered · {formatMonth(d.month, true)}</p>
+            <p className="tabular mt-0.5 text-[26px] font-bold leading-8 tracking-tight [overflow-wrap:break-word] @[420px]:text-4xl @[420px]:leading-10">{formatMoney(f.recovered)}</p>
             <p className="text-hero-muted text-[13px]">
               of <span className="tabular font-semibold text-white">{formatMoney(f.expected)}</span> expected
             </p>
           </div>
           <ChevronRight className="size-5 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5" aria-hidden />
         </Link>
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          <HeroStat href="/fees" label="Pending" value={formatMoneyCompact(f.pending)} sub={`${f.counts.unpaid} unpaid`} />
-          <HeroStat href="/salaries" label="Salaries paid" value={formatMoneyCompact(d.salaries.salaryPaid)} sub={`${formatMoneyCompact(d.salaries.salaryPending)} pending`} />
-          <HeroStat href="/finance" label="Net" value={formatMoneyCompact(d.salaries.net)} sub="this month" />
-        </div>
+        <HeroStats className="mt-4">
+          <HeroStat href="/fees" label="Fees pending" value={formatMoneyCompact(f.pending)} sub={`${f.counts.unpaid} students`} />
+          <HeroStat href="/salaries" label="Salaries paid" value={formatMoneyCompact(d.salaries.salaryPaid)} sub={`${formatMoneyCompact(d.salaries.salaryPending)} still due`} />
+          <HeroStat href="/finance" label="Net this month" value={formatMoney(d.salaries.net)} sub="Fees in − salaries out" />
+        </HeroStats>
       </Hero>
 
       {(f.feeNotSetCount > 0 || d.tests.overdue > 0) && (
@@ -55,19 +54,19 @@ export function OwnerHome({ d }: { d: D }) {
 
       <section aria-label="Quick actions" className="grid grid-cols-3 gap-2">
         {[
-          { href: "/students/new", label: "Admit student", icon: UserPlus, primary: true },
-          { href: "/fees", label: "Record fees", icon: Wallet },
-          { href: "/fees/settings", label: "Student fees", icon: CircleDollarSign },
-        ].map(({ href, label, icon: Icon, primary }) => (
+          { href: "/students/new", label: "Admit student", icon: UserPlus, tone: "brand" },
+          { href: "/fees", label: "Record fees", icon: Wallet, tone: "fees" },
+          { href: "/fees/settings", label: "Student fees", icon: CircleDollarSign, tone: "fees" },
+        ].map(({ href, label, icon: Icon, tone }) => (
           <Link
             key={href}
             href={href}
-            className={cn(
-              "flex min-h-[84px] flex-col items-center justify-center gap-2 rounded-2xl border p-3 text-center text-[13px] font-semibold leading-tight shadow-card transition-[background-color,transform] active:scale-[0.97]",
-              primary ? "border-primary bg-primary text-primary-fg hover:bg-primary-hover" : "border-border bg-surface hover:bg-surface-2",
-            )}
+            data-tone={tone as DomainTone}
+            className="flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-surface p-2.5 text-center text-[13px] font-semibold leading-tight shadow-card transition-[background-color,transform] hover:bg-surface-2 active:scale-[0.97]"
           >
-            <Icon className="size-5" aria-hidden />
+            <span className="flex size-10 items-center justify-center rounded-xl bg-tone-soft text-tone-fg">
+              <Icon className="size-5" aria-hidden />
+            </span>
             {label}
           </Link>
         ))}
@@ -113,7 +112,7 @@ export function OwnerHome({ d }: { d: D }) {
                   <Link href={`/teachers/${t.teacherId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
                     <Avatar name={t.teacherName} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{t.teacherName}</p>
+                      <p className="font-medium leading-5">{t.teacherName}</p>
                       <p className="text-[13px] text-muted">
                         {t.missedDays ? `Missed ${t.missedDays} day${t.missedDays === 1 ? "" : "s"}` : "Some subjects missed"} · {t.pct ?? 0}% logged
                       </p>
@@ -164,7 +163,7 @@ function Health({ ok, label, value }: { ok: boolean; label: string; value: strin
       <span className={`size-2.5 shrink-0 rounded-full ${ok ? "bg-success" : "bg-warning"}`} aria-hidden />
       <span className="min-w-0">
         <span className="block font-medium">{label}</span>
-        <span className="block truncate text-[13px] text-muted">{value}</span>
+        <span className="block text-[13px] text-muted">{value}</span>
       </span>
       <span className="sr-only">{ok ? "OK" : "Needs attention"}</span>
     </div>
