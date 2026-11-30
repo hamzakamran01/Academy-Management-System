@@ -46,9 +46,14 @@ export function TeacherPicker({ classSubjectId, teacherId, teachers }: { classSu
   );
 }
 
-export function SubjectRowMenu({ classSubjectId, name }: { classSubjectId: string; name: string }) {
+export function SubjectRowMenu({ classSubjectId, name, isOptional }: { classSubjectId: string; name: string; isOptional: boolean }) {
   const [open, setOpen] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const { run, busy } = useMutation();
+  const close = () => {
+    setOpen(false);
+    setConfirmRemove(false);
+  };
   return (
     <>
       <Button variant="ghost" size="icon-sm" onClick={() => setOpen(true)} aria-label={`Options for ${name}`}>
@@ -56,26 +61,60 @@ export function SubjectRowMenu({ classSubjectId, name }: { classSubjectId: strin
       </Button>
       <Sheet
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(o) => (o ? setOpen(true) : close())}
         size="sm"
-        title={`Remove ${name} from this class?`}
-        description="Past results and daily logs for this subject stay in history."
+        title={name}
+        description="Subject settings for this class."
         footer={
-          <>
-            <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button
-              variant="danger"
-              loading={busy}
-              onClick={async () => {
-                await run(() => api(`/class-subjects/${classSubjectId}`, { method: "DELETE" }), { success: `${name} removed` });
-                setOpen(false);
-              }}
-            >
-              Remove subject
-            </Button>
-          </>
+          confirmRemove ? (
+            <>
+              <Button variant="secondary" onClick={() => setConfirmRemove(false)}>Cancel</Button>
+              <Button
+                variant="danger"
+                loading={busy}
+                onClick={async () => {
+                  await run(() => api(`/class-subjects/${classSubjectId}`, { method: "DELETE" }), { success: `${name} removed` });
+                  close();
+                }}
+              >
+                Remove subject
+              </Button>
+            </>
+          ) : (
+            <Button variant="secondary" onClick={close}>Close</Button>
+          )
         }
-      />
+      >
+        {confirmRemove ? (
+          <Notice tone="danger" title={`Remove ${name} from this class?`}>Past results and daily logs for this subject stay in history.</Notice>
+        ) : (
+          <div className="space-y-3">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3.5 hover:bg-surface-2">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-5 shrink-0 accent-[var(--color-primary)]"
+                checked={isOptional}
+                disabled={busy}
+                onChange={async (e) => {
+                  const optional = e.target.checked;
+                  await run(() => api(`/class-subjects/${classSubjectId}/optional`, { method: "PUT", body: { optional } }), {
+                    success: optional ? `${name} is now an elective` : `${name} is now compulsory`,
+                  });
+                }}
+              />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">Elective subject</span>
+                <span className="block text-[13px] text-muted">
+                  Students choose one elective, e.g. Biology or Computer. Its teacher only sees the students who chose it.
+                </span>
+              </span>
+            </label>
+            <Button variant="ghost" className="w-full justify-start text-danger-fg" onClick={() => setConfirmRemove(true)}>
+              <Trash2 aria-hidden /> Remove from class
+            </Button>
+          </div>
+        )}
+      </Sheet>
     </>
   );
 }

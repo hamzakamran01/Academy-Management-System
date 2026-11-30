@@ -26,7 +26,7 @@ export const studentSchema = z.object({
   admissionDate: zDate,
   classId: zId,
   rollNo: z.string().trim().max(10).optional().nullable(),
-  excludedClassSubjectIds: z.array(zId).max(30).optional(),
+  electiveClassSubjectId: zId.nullable().optional(),
   monthlyFee: zRupees.optional(),
   paperFee: zRupees.optional(),
   parents: z.array(parentSchema).min(1, "Add at least one parent").max(2, "At most 2 parents"),

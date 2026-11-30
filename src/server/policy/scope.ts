@@ -79,16 +79,31 @@ export async function assertStudentVisible(ctx: Ctx, studentId: string): Promise
     if (ids.some((s) => s.id === studentId)) return;
     throw forbidden();
   }
-  // teacher: open enrollment in one of their classes
-  const classIds = await teacherClassIds(ctx.userId, ctx.academyId);
-  if (classIds.length) {
+  // teacher: open enrollment in a class where they teach a subject the student takes
+  const csIds = await teacherClassSubjectIds(ctx.userId, ctx.academyId);
+  if (csIds.length) {
     const [hit] = await db
       .select({ id: enrollments.id })
       .from(enrollments)
-      .where(and(eq(enrollments.studentId, studentId), isNull(enrollments.toDate), inArray(enrollments.classId, classIds)));
+      .where(and(eq(enrollments.studentId, studentId), isNull(enrollments.toDate), takesTeacherSubject(csIds)));
     if (hit) return;
   }
   throw forbidden();
+}
+
+/**
+ * SQL condition on `enrollments`: the student takes at least one of these
+ * class-subjects. A Biology teacher of 9th sees Biology students, not the
+ * Computer group; compulsory subjects cover the whole class.
+ */
+export function takesTeacherSubject(csIds: string[]) {
+  if (!csIds.length) return sql`false`;
+  const list = sql.join(csIds.map((id) => sql`${id}::uuid`), sql`, `);
+  return sql`exists (
+    select 1 from class_subjects tcs
+    where tcs.id in (${list}) and tcs.class_id = ${enrollments.classId}
+      and not exists (select 1 from student_subject_exclusions tx where tx.enrollment_id = ${enrollments.id} and tx.class_subject_id = tcs.id)
+  )`;
 }
 
 export async function assertClassVisible(ctx: Ctx, classId: string): Promise<void> {

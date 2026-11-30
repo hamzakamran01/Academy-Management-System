@@ -190,6 +190,7 @@ export type ClassSubjectRow = {
   teacherId: string | null;
   teacherName: string | null;
   studentCount: number;
+  isOptional: boolean;
 };
 
 export async function getClassDetail(ctx: Ctx, id: string) {
@@ -215,6 +216,7 @@ export async function getClassDetail(ctx: Ctx, id: string) {
       id: classSubjects.id,
       subjectId: subjects.id,
       subjectName: subjects.name,
+      isOptional: classSubjects.isOptional,
       teacherId: classSubjectTeachers.teacherId,
       teacherName: users.name,
       studentCount: sql<number>`(
@@ -231,8 +233,26 @@ export async function getClassDetail(ctx: Ctx, id: string) {
     .orderBy(asc(subjects.name));
 
   const mine = ctx.role === "teacher" ? new Set(await teacherClassSubjectIds(ctx.userId, ctx.academyId)) : null;
+  // Students who haven't picked their optional subject yet (they still show in every optional subject).
+  const optionalIds = subjectRows.filter((s) => s.isOptional).map((s) => s.id);
+  let electivesPending = 0;
+  if (optionalIds.length >= 2) {
+    const [row] = await db
+      .select({ n: count() })
+      .from(enrollments)
+      .where(
+        and(
+          eq(enrollments.classId, id),
+          isNull(enrollments.toDate),
+          sql`not exists (select 1 from student_subject_exclusions x where x.enrollment_id = ${enrollments.id} and x.class_subject_id in (${sql.join(optionalIds.map((o) => sql`${o}::uuid`), sql`, `)}))`,
+        ),
+      );
+    electivesPending = row?.n ?? 0;
+  }
   return {
     ...cls,
+    optionalCount: optionalIds.length,
+    electivesPending,
     subjects: subjectRows.map((s) => ({ ...s, mine: mine ? mine.has(s.id) : true })) as (ClassSubjectRow & { mine: boolean })[],
   };
 }

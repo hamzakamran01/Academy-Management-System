@@ -49,6 +49,8 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
     : [[], []];
   const effectivePaperFee = fee?.paperFee ?? classRate?.paperFee;
   const taking = s.subjects.filter((x) => !x.excluded);
+  const optionalCount = s.subjects.filter((x) => x.isOptional).length;
+  const electivePending = optionalCount >= 2 && taking.filter((x) => x.isOptional).length !== 1;
 
   return (
     <>
@@ -157,11 +159,19 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
             </Card>
             {s.current && (
               <Card>
-                <CardHeader title="Subjects" description={`${taking.length} of ${s.subjects.length} class subjects`} />
+                <CardHeader
+                  title="Subjects"
+                  description={
+                    electivePending
+                      ? "Elective not chosen yet — edit the student to pick one"
+                      : `${taking.length} subject${taking.length === 1 ? "" : "s"}`
+                  }
+                />
                 <CardBody className="flex flex-wrap gap-2">
-                  {s.subjects.map((x) => (
-                    <Badge key={x.classSubjectId} tone={x.excluded ? "neutral" : "primary"} size="md" className={x.excluded ? "line-through opacity-70" : undefined}>
+                  {taking.map((x) => (
+                    <Badge key={x.classSubjectId} tone={x.isOptional ? "info" : "primary"} size="md">
                       {x.name}
+                      {x.isOptional && !electivePending && <span className="font-normal opacity-80"> · elective</span>}
                     </Badge>
                   ))}
                 </CardBody>

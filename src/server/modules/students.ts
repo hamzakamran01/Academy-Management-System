@@ -21,11 +21,12 @@ import { addDays, monthStart, todayPkt } from "@/lib/dates";
 import { isStaffAdmin } from "@/lib/roles";
 import { normalizePhone } from "@/lib/phone";
 import { badRequest, conflict, forbidden, notFound } from "@/server/http";
-import { assertStudentVisible, parentStudentIds, teacherClassIds } from "@/server/policy/scope";
+import { assertStudentVisible, parentStudentIds, takesTeacherSubject, teacherClassIds, teacherClassSubjectIds } from "@/server/policy/scope";
 import { getSettings, requireCurrentYear } from "./academy";
 import { logActivity } from "./audit";
 import { ensureFeeRow, hasHistorySql, lockAcademyFeeRates, openEnrollment, unpaidMonths } from "./fee-rows";
 import { ensureUserWithRole, type CreatedAccount } from "./users";
+import { applyElectiveChoice, electiveOf, optionalSubjectsOf } from "./electives";
 
 const assertAdmin = (ctx: Ctx) => {
   if (!isStaffAdmin(ctx.role)) throw forbidden();
@@ -92,7 +93,8 @@ export type StudentInput = {
   admissionDate: string;
   classId: string;
   rollNo?: string | null;
-  excludedClassSubjectIds?: string[];
+  /** The optional subject (e.g. Biology or Computer) the student takes. Required when the class has a choice. */
+  electiveClassSubjectId?: string | null;
   monthlyFee?: number;
   paperFee?: number;
   parents: ParentInput[];
@@ -118,14 +120,13 @@ async function linkParents(tx: Tx, ctx: Ctx, studentId: string, guardianName: st
   return out;
 }
 
-async function setExclusions(tx: Tx, enrollmentId: string, classId: string, excluded: string[]) {
-  await tx.delete(studentSubjectExclusions).where(eq(studentSubjectExclusions.enrollmentId, enrollmentId));
-  if (!excluded.length) return;
-  const valid = await tx
-    .select({ id: classSubjects.id })
-    .from(classSubjects)
-    .where(and(eq(classSubjects.classId, classId), inArray(classSubjects.id, excluded)));
-  if (valid.length) await tx.insert(studentSubjectExclusions).values(valid.map((v) => ({ enrollmentId, classSubjectId: v.id })));
+/** BR-STU-03 + electives: a class with optional subjects needs the student's pick at admission. */
+async function setAdmissionElective(tx: Tx, enrollmentId: string, classId: string, chosen: string | null | undefined) {
+  const optional = await optionalSubjectsOf(tx, classId);
+  if (optional.length >= 2 && !chosen) {
+    throw badRequest("ELECTIVE_REQUIRED", `Choose ${optional.map((o) => o.name).join(" or ")}`, { fields: { elective: `Choose ${optional.map((o) => o.name).join(" or ")}` } });
+  }
+  if (optional.length >= 2) await applyElectiveChoice(tx, enrollmentId, classId, chosen!);
 }
 
 /** BR-STU-03 — one transaction. Returns setup links for newly created parents. */
@@ -165,7 +166,7 @@ export async function addStudent(ctx: Ctx, input: StudentInput) {
       .insert(enrollments)
       .values({ studentId: s.id, classId: cls.id, rollNo, fromDate: input.admissionDate })
       .returning();
-    await setExclusions(tx, enr!.id, cls.id, input.excludedClassSubjectIds ?? []);
+    await setAdmissionElective(tx, enr!.id, cls.id, input.electiveClassSubjectId);
     const accounts = await linkParents(tx, ctx, s.id, s.guardianName, input.parents);
 
     if (input.monthlyFee !== undefined) {
@@ -204,7 +205,7 @@ export async function updateStudent(
   id: string,
   input: Partial<Pick<StudentInput, "name" | "guardianName" | "gender" | "dob" | "address" | "notes" | "admissionDate">> & {
     rollNo?: string;
-    excludedClassSubjectIds?: string[];
+    electiveClassSubjectId?: string | null;
   },
 ) {
   assertAdmin(ctx);
@@ -227,7 +228,7 @@ export async function updateStudent(
       await assertRollFree(tx, enr.classId, input.rollNo.trim(), enr.id);
       await tx.update(enrollments).set({ rollNo: input.rollNo.trim() }).where(eq(enrollments.id, enr.id));
     }
-    if (enr && input.excludedClassSubjectIds) await setExclusions(tx, enr.id, enr.classId, input.excludedClassSubjectIds);
+    if (enr && input.electiveClassSubjectId !== undefined) await applyElectiveChoice(tx, enr.id, enr.classId, input.electiveClassSubjectId);
 
     await logActivity(tx, ctx, {
       action: "student.edit",
@@ -255,12 +256,16 @@ export async function moveStudent(ctx: Ctx, id: string, input: { classId: string
     const rollNo = input.rollNo?.trim() || (await suggestRollNo(tx, cls.id));
     await assertRollFree(tx, cls.id, rollNo);
 
-    // Keep subject choices where the new class offers the same subject.
+    // Keep the elective (e.g. Biology) when the new class offers it as optional too.
+    const oldOptional = await optionalSubjectsOf(tx, cur.classId);
     const oldExcluded = await tx
-      .select({ subjectId: classSubjects.subjectId })
+      .select({ csId: studentSubjectExclusions.classSubjectId })
       .from(studentSubjectExclusions)
-      .innerJoin(classSubjects, eq(classSubjects.id, studentSubjectExclusions.classSubjectId))
       .where(eq(studentSubjectExclusions.enrollmentId, cur.id));
+    const oldChoice = electiveOf(oldOptional.map((o) => o.id), new Set(oldExcluded.map((e) => e.csId)));
+    const [oldChoiceSubject] = oldChoice
+      ? await tx.select({ subjectId: classSubjects.subjectId }).from(classSubjects).where(eq(classSubjects.id, oldChoice))
+      : [];
 
     let enrollmentId: string;
     if (cur.fromDate >= input.date) {
@@ -272,15 +277,14 @@ export async function moveStudent(ctx: Ctx, id: string, input: { classId: string
       const [n] = await tx.insert(enrollments).values({ studentId: id, classId: cls.id, rollNo, fromDate: input.date }).returning();
       enrollmentId = n!.id;
     }
-    if (oldExcluded.length) {
-      const mapped = await tx
-        .select({ id: classSubjects.id })
-        .from(classSubjects)
-        .where(and(eq(classSubjects.classId, cls.id), inArray(classSubjects.subjectId, oldExcluded.map((e) => e.subjectId))));
-      await setExclusions(tx, enrollmentId, cls.id, mapped.map((m) => m.id));
-    } else {
-      await setExclusions(tx, enrollmentId, cls.id, []);
-    }
+    const newOptional = await optionalSubjectsOf(tx, cls.id);
+    const [mapped] = oldChoiceSubject
+      ? await tx
+          .select({ id: classSubjects.id })
+          .from(classSubjects)
+          .where(and(eq(classSubjects.classId, cls.id), eq(classSubjects.subjectId, oldChoiceSubject.subjectId), eq(classSubjects.isOptional, true), isNull(classSubjects.archivedAt)))
+      : [];
+    await applyElectiveChoice(tx, enrollmentId, cls.id, newOptional.length >= 2 && mapped ? mapped.id : null);
     await logActivity(tx, ctx, {
       action: "student.move",
       entityType: "student",
@@ -405,7 +409,9 @@ export async function listStudents(
   if (ctx.role === "teacher") {
     const ids = await teacherClassIds(ctx.userId, ctx.academyId);
     if (!ids.length) return { items: [], total: 0 };
-    conds.push(inArray(enrollments.classId, ids), eq(students.status, "active"));
+    // Only students who take one of the teacher's subjects (Biology vs Computer groups).
+    const csIds = await teacherClassSubjectIds(ctx.userId, ctx.academyId);
+    conds.push(inArray(enrollments.classId, ids), eq(students.status, "active"), takesTeacherSubject(csIds));
   } else if (!isStaffAdmin(ctx.role)) throw forbidden();
 
   if (f.missingFee) {
@@ -495,6 +501,7 @@ export async function getStudentProfile(ctx: Ctx, id: string) {
         .select({
           classSubjectId: classSubjects.id,
           name: subjects.name,
+          isOptional: classSubjects.isOptional,
           excluded: sql<boolean>`exists (select 1 from ${studentSubjectExclusions} x where x.enrollment_id = ${current.id} and x.class_subject_id = "class_subjects"."id")`,
         })
         .from(classSubjects)
@@ -560,13 +567,13 @@ export async function studentFormOptions(ctx: Ctx) {
     .orderBy(asc(classes.level), asc(classes.name));
   const subs = cls.length
     ? await db
-        .select({ id: classSubjects.id, classId: classSubjects.classId, name: subjects.name })
+        .select({ id: classSubjects.id, classId: classSubjects.classId, name: subjects.name, isOptional: classSubjects.isOptional })
         .from(classSubjects)
         .innerJoin(subjects, eq(subjects.id, classSubjects.subjectId))
         .where(and(inArray(classSubjects.classId, cls.map((c) => c.id)), isNull(classSubjects.archivedAt)))
         .orderBy(asc(subjects.name))
     : [];
-  return cls.map((c) => ({ ...c, nextRoll: String(c.nextRoll), subjects: subs.filter((s) => s.classId === c.id).map(({ id, name }) => ({ id, name })) }));
+  return cls.map((c) => ({ ...c, nextRoll: String(c.nextRoll), subjects: subs.filter((s) => s.classId === c.id).map(({ id, name, isOptional }) => ({ id, name, isOptional })) }));
 }
 
 /** Children of the signed-in parent, for the switcher. */

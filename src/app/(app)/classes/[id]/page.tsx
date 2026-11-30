@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardList, GraduationCap, Users, Wallet } from "lucide-react";
+import { BookOpen, ClipboardList, GraduationCap, Split, Users, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,7 +6,8 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader, SectionTitle } from "@/components/ui/card";
 import { StatTile } from "@/components/ui/data";
-import { EmptyState } from "@/components/ui/feedback";
+import { ButtonLink } from "@/components/ui/button";
+import { EmptyState, Notice } from "@/components/ui/feedback";
 import { isStaffAdmin } from "@/lib/roles";
 import { requireCtx } from "@/server/auth/session";
 import { ApiError } from "@/server/http";
@@ -90,6 +91,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                   <div className="min-w-0 flex-1">
                     <p className="flex min-w-0 items-center gap-2 font-medium">
                       <span className="truncate">{s.subjectName}</span>
+                      {s.isOptional && <Badge tone="info" className="shrink-0">Elective</Badge>}
                       {ctx.role === "teacher" && s.mine && <Badge tone="primary" className="shrink-0">You teach</Badge>}
                     </p>
                     <p className="truncate text-[13px] text-muted">
@@ -99,7 +101,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                   </div>
                   {admin && (
                     <div className="sm:hidden">
-                      <SubjectRowMenu classSubjectId={s.id} name={s.subjectName} />
+                      <SubjectRowMenu classSubjectId={s.id} name={s.subjectName} isOptional={s.isOptional} />
                     </div>
                   )}
                 </div>
@@ -107,7 +109,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                   <div className="mt-2.5 flex items-center gap-1 ps-12 sm:mt-0 sm:w-64 sm:shrink-0 sm:ps-0">
                     <TeacherPicker classSubjectId={s.id} teacherId={s.teacherId} teachers={teachers} />
                     <div className="max-sm:hidden">
-                      <SubjectRowMenu classSubjectId={s.id} name={s.subjectName} />
+                      <SubjectRowMenu classSubjectId={s.id} name={s.subjectName} isOptional={s.isOptional} />
                     </div>
                   </div>
                 )}
@@ -116,6 +118,32 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
           </ul>
         )}
       </Card>
+
+      {admin && cls.optionalCount === 1 && (
+        <Notice tone="info" icon={Split} className="mb-6" title="Only one elective">
+          Mark at least one more subject as an elective (e.g. Biology and Computer) so students can choose between them.
+        </Notice>
+      )}
+      {admin && cls.optionalCount >= 2 && (
+        <Card className="mb-6">
+          <CardBody className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-info-soft text-info-fg" aria-hidden>
+              <Split className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">Electives: {cls.subjects.filter((s) => s.isOptional).map((s) => s.subjectName).join(" / ")}</p>
+              <p className={cls.electivesPending ? "text-[13px] font-medium text-warning-fg" : "text-[13px] text-muted"}>
+                {cls.electivesPending
+                  ? `${cls.electivesPending} student${cls.electivesPending === 1 ? " hasn't" : "s haven't"} chosen yet — they show in every elective until you pick.`
+                  : "Every student has chosen. Each teacher sees only their own group."}
+              </p>
+            </div>
+            <ButtonLink href={`/classes/${id}/electives`} variant={cls.electivesPending ? "primary" : "secondary"} size="sm">
+              {cls.electivesPending ? "Assign students" : "Review choices"}
+            </ButtonLink>
+          </CardBody>
+        </Card>
+      )}
 
       {admin && (
         <>

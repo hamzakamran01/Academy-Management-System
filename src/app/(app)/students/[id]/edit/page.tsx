@@ -8,6 +8,13 @@ import { StudentForm } from "../../student-form";
 
 export const metadata: Metadata = { title: "Edit student" };
 
+/** The optional subject the student takes, once a choice was recorded (others excluded). */
+function electiveOf(subjects: { classSubjectId: string; isOptional: boolean; excluded: boolean }[]) {
+  const optional = subjects.filter((x) => x.isOptional);
+  const taking = optional.filter((x) => !x.excluded);
+  return optional.length >= 2 && taking.length === 1 ? taking[0]!.classSubjectId : "";
+}
+
 export default async function EditStudentPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireCtx(["super_admin", "admin"]);
   const { id } = await params;
@@ -31,7 +38,7 @@ export default async function EditStudentPage({ params }: { params: Promise<{ id
           admissionDate: s.admissionDate,
           classId: s.current?.classId ?? "",
           rollNo: s.current?.rollNo ?? "",
-          excluded: s.subjects.filter((x) => x.excluded).map((x) => x.classSubjectId),
+          elective: electiveOf(s.subjects),
           parents: [],
         }}
       />

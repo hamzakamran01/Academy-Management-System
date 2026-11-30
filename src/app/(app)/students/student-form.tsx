@@ -12,7 +12,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useMutation } from "@/lib/use-mutation";
 
-export type ClassOption = { id: string; name: string; nextRoll: string; subjects: { id: string; name: string }[] };
+export type ClassOption = { id: string; name: string; nextRoll: string; subjects: { id: string; name: string; isOptional: boolean }[] };
 type Parent = { phone: string; name: string; relation: "father" | "mother" | "guardian" };
 
 export type StudentFormValues = {
@@ -25,7 +25,8 @@ export type StudentFormValues = {
   admissionDate: string;
   classId: string;
   rollNo: string;
-  excluded: string[];
+  /** Chosen optional subject (class-subject id), "" = not chosen. */
+  elective: string;
   monthlyFee: string;
   paperFee: string;
   parents: Parent[];
@@ -75,7 +76,7 @@ export function StudentForm({
     admissionDate: today,
     classId: classes.length === 1 ? classes[0]!.id : "",
     rollNo: "",
-    excluded: [],
+    elective: "",
     monthlyFee: "",
     paperFee: "",
     parents: [{ phone: "", name: "", relation: "father" }],
@@ -85,6 +86,10 @@ export function StudentForm({
   const [createdId, setCreatedId] = useState<string | null>(null);
   const set = <K extends keyof StudentFormValues>(k: K, val: StudentFormValues[K]) => setV((s) => ({ ...s, [k]: val }));
   const cls = useMemo(() => classes.find((c) => c.id === v.classId), [classes, v.classId]);
+  const compulsory = cls?.subjects.filter((x) => !x.isOptional) ?? [];
+  const optional = cls?.subjects.filter((x) => x.isOptional) ?? [];
+  // A choice exists only when the class offers two or more optional subjects (e.g. Biology / Computer).
+  const hasChoice = optional.length >= 2;
 
   function setParent(i: number, patch: Partial<Parent>) {
     setV((s) => ({ ...s, parents: s.parents.map((p, j) => (j === i ? { ...p, ...patch } : p)) }));
@@ -106,7 +111,7 @@ export function StudentForm({
               admissionDate: v.admissionDate,
               classId: v.classId,
               rollNo: v.rollNo || null,
-              excludedClassSubjectIds: v.excluded,
+              ...(hasChoice ? { electiveClassSubjectId: v.elective || null } : {}),
               ...(canSetFee && v.monthlyFee.trim() ? { monthlyFee: Number(v.monthlyFee), ...(v.paperFee.trim() ? { paperFee: Number(v.paperFee) } : {}) } : {}),
               parents: v.parents.filter((p) => p.phone.trim()).map((p) => ({ phone: p.phone, name: p.name || null, relation: p.relation })),
             },
@@ -133,7 +138,7 @@ export function StudentForm({
               notes: v.notes || null,
               admissionDate: v.admissionDate,
               rollNo: v.rollNo,
-              excludedClassSubjectIds: v.excluded,
+              ...(hasChoice ? { electiveClassSubjectId: v.elective || null } : {}),
             },
           }),
         { success: "Changes saved" },
@@ -187,7 +192,7 @@ export function StudentForm({
                   {...p}
                   value={v.classId}
                   disabled={mode === "edit"}
-                  onChange={(e) => setV((s) => ({ ...s, classId: e.target.value, excluded: [], rollNo: "" }))}
+                  onChange={(e) => setV((s) => ({ ...s, classId: e.target.value, elective: "", rollNo: "" }))}
                 >
                   <option value="">Choose class</option>
                   {classes.map((c) => (
@@ -208,31 +213,50 @@ export function StudentForm({
               )}
             </Field>
           </div>
-          {cls && cls.subjects.length > 0 && (
-            <fieldset>
-              <legend className="mb-1 text-sm font-medium">Subjects</legend>
-              <p className="mb-2 text-[13px] text-muted">Takes all by default — tap to remove a subject the student doesn't take.</p>
-              <div className="flex flex-wrap gap-2">
-                {cls.subjects.map((s) => {
-                  const on = !v.excluded.includes(s.id);
+          {cls && hasChoice && (
+            <fieldset aria-describedby="elective-hint">
+              <legend className="mb-1 text-sm font-medium">
+                Elective <span className="text-danger-fg" aria-hidden>*</span>
+              </legend>
+              <p id="elective-hint" className="mb-2 text-[13px] text-muted">
+                Pick the one this student studies. Only that subject's teacher will see them.
+              </p>
+              <div role="radiogroup" aria-label="Elective" aria-invalid={!!err("elective")} tabIndex={-1} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                {optional.map((s) => {
+                  const on = v.elective === s.id;
                   return (
                     <button
                       key={s.id}
                       type="button"
-                      aria-pressed={on}
-                      onClick={() => set("excluded", on ? [...v.excluded, s.id] : v.excluded.filter((x) => x !== s.id))}
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => set("elective", s.id)}
                       className={cn(
-                        "inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors",
-                        on ? "border-primary bg-primary-soft text-primary-soft-fg" : "border-border bg-surface text-muted line-through",
+                        "inline-flex h-12 min-w-0 items-center justify-center gap-1.5 rounded-xl border px-4 text-sm font-semibold transition-colors sm:min-w-36",
+                        on ? "border-primary bg-primary-soft text-primary-soft-fg ring-2 ring-primary/30" : "border-border bg-surface text-fg hover:bg-surface-2",
+                        err("elective") && !on && "border-danger",
                       )}
                     >
-                      {on && <Check className="size-4" aria-hidden />}
-                      {s.name}
+                      {on && <Check className="size-4 shrink-0" aria-hidden />}
+                      <span className="truncate">{s.name}</span>
                     </button>
                   );
                 })}
               </div>
+              {err("elective") && <p className="mt-1.5 text-[13px] font-medium text-danger-fg" role="alert">{err("elective")}</p>}
             </fieldset>
+          )}
+          {cls && compulsory.length > 0 && (
+            <div>
+              <p className="mb-1.5 text-sm font-medium">{hasChoice ? "Compulsory subjects" : "Subjects"}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {compulsory.map((s) => (
+                  <span key={s.id} className="inline-flex h-8 items-center rounded-full bg-surface-2 px-3 text-[13px] font-medium text-muted">
+                    {s.name}
+                  </span>
+                ))}
+              </div>
+            </div>
           )}
         </CardBody>
       </Card>

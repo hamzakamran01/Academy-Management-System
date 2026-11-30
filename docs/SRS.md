@@ -169,7 +169,7 @@ Conventions: every table has `id` (UUID v7), `academy_id`, `created_at`, `update
 
 **enrollments** — `student_id`, `class_id`, `roll_no`, `from_date`, `to_date?`. At most one open enrollment per student. Unique (`class_id`, `roll_no`) among open enrollments.
 
-**student_subject_exclusions** — `enrollment_id`, `class_subject_id` (subjects the student does **not** take).
+**student_subject_exclusions** — `enrollment_id`, `class_subject_id` (subjects the student does **not** take). Only elective class-subjects (`class_subjects.is_optional`) may be excluded: a student's elective choice (e.g. Biology vs Computer) is stored as exclusions of the class's other electives. Compulsory subjects are taken by everyone.
 
 **attendance_days** — `class_id`, `date`, `marked_by`, `marked_at`, `version`. Unique (`class_id`, `date`).
 
@@ -251,6 +251,7 @@ For a teacher in the current academic year:
 - `teacher_classes` = classes of those class_subjects ∪ the class where they are `class_teacher_id`.
 - **Students visible** = students with an open enrollment in `teacher_classes`.
 - **Students in a subject** (for marks, homework audience, lesson context) = students enrolled in the class *minus* those with an exclusion for that class_subject.
+- **Teacher's students** = students in a class where the teacher teaches at least one class_subject the student takes (so a Biology teacher never sees the Computer group). A student with no elective chosen yet appears in every elective until the office assigns one (Class → Electives).
 
 ### 5.3 Parent scope
 `parent_students` = students linked via `parent_links` where the student is active, **or** removed within the last 30 days (read-only). If the set is empty, login shows "No active students linked" and no data.
@@ -314,7 +315,7 @@ Business rules are numbered `BR-<module>-nn` and are testable.
 ### 6.3 Students (FR-STU-*)
 - **BR-STU-01** Registration number format `<PREFIX>-<YY>-<NNNN>` where YY = admission year, NNNN = per-year sequence (DB sequence, gap-tolerant). Prefix set in settings (default `CL`).
 - **BR-STU-02** Roll number suggestion = max numeric roll in class + 1; must be unique among the class's open enrollments.
-- **BR-STU-03** Add student runs in one transaction: create student → enrollment → exclusions → parent user(s)/links (reuse by phone per BR-AUTH-02) → setup token(s) for new parents → current-month fee row if setting `fee_row_on_join` is on (amount per BR-FEE-02) → activity log.
+- **BR-STU-03** Add student runs in one transaction: create student → enrollment → elective choice (required when the class has two or more electives) → parent user(s)/links (reuse by phone per BR-AUTH-02) → setup token(s) for new parents → current-month fee row if setting `fee_row_on_join` is on (amount per BR-FEE-02) → activity log.
 - **BR-STU-04** Move class on date D: close current enrollment (`to_date = D − 1`), open new enrollment from D with new roll number; exclusions are re-evaluated (subject not offered in new class is dropped). Existing fee rows keep their `class_id`; future rows use the new class.
 - **BR-STU-05** Remove on date D: close enrollment (`to_date = D`), set status removed with reason/note/date. Effects: excluded from attendance lists after D, from marks entry for assessments dated after D, and from fee-row generation for months starting after D. Fee rows already created are unchanged. The API returns `unpaid_months` so the UI can show the warning.
 - **BR-STU-06** Re-admit: status → active, new enrollment from chosen date; same registration number; creates current-month fee row per setting if none exists.
@@ -333,7 +334,7 @@ Business rules are numbered `BR-<module>-nn` and are testable.
 - **BR-RES-01** Marks-entry list = students in the subject (§5.2) whose enrollment in the class covers the assessment date.
 - **BR-RES-02** Value rules: numeric with at most one decimal, step 0.5; 0 ≤ value ≤ total_marks; or absent. Invalid values are rejected per row with an error code; valid rows in the same request are saved (partial save allowed for drafts).
 - **BR-RES-03** Publish requires every listed student to have a value or absent; otherwise `INCOMPLETE_MARKS` with the missing student IDs.
-- **BR-RES-04** On publish: status = published, `published_at` set, marks become read-only, parents of each listed student get one notification. The in-app notification may show the result ("Physics Weekly Test 5: 21/25"); the push text stays generic per BR-NOT-02 ("New Physics result for Ali — tap to view"). Publishing is idempotent.
+- **BR-RES-04** On publish: status = published, `published_at` set, `editable_until` = now + 20 min, parents of each listed student get one notification. Until `editable_until` the teacher/admin may still edit marks in place without an unlock (no "Corrected" label, no second notification): each change is logged as `mark.edit` (old → new), a cleared value becomes Absent, and the parent's existing result notification text is rewritten to the new mark. After that, marks are read-only. The in-app notification may show the result ("Physics Weekly Test 5: 21/25"); the push text stays generic per BR-NOT-02 ("New Physics result for Ali — tap to view"). Publishing is idempotent.
 - **BR-RES-05** Unlock: status = unlocked with reason; teacher and admins may edit; republish sets `corrected_at`; parents whose child's value changed get a "corrected" notification; activity log records before/after per changed mark.
 - **BR-RES-06** Percentage = value ÷ total × 100, rounded to 1 decimal. Grade = first grade_scale row (descending `min_percent`) with percentage ≥ `min_percent`. Absent shows "Absent" with no grade.
 - **BR-RES-07** Class statistics exclude absent: average (1 decimal), highest, lowest, passed count (percentage ≥ pass %).
