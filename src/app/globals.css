@@ -46,6 +46,20 @@
   --shadow-color: 230 30% 30%;
   --nav-h: 64px;
 
+  /* Signature hero surface (child header, performance, owner money card) */
+  --hero-from: oklch(0.45 0.2 268);
+  --hero-to: oklch(0.34 0.16 286);
+  --hero-glow: oklch(0.72 0.16 250 / 0.45);
+  --hero-fg: oklch(0.99 0 0);
+  --hero-muted: oklch(0.9 0.04 270);
+
+  /* Avatar palette: one calm family, never alarm colours */
+  --av-1-bg: oklch(0.93 0.045 268); --av-1-fg: oklch(0.42 0.16 268);
+  --av-2-bg: oklch(0.93 0.045 300); --av-2-fg: oklch(0.43 0.15 300);
+  --av-3-bg: oklch(0.93 0.045 195); --av-3-fg: oklch(0.42 0.09 200);
+  --av-4-bg: oklch(0.94 0.045 160); --av-4-fg: oklch(0.42 0.1 160);
+  --av-5-bg: oklch(0.94 0.05 75);   --av-5-fg: oklch(0.45 0.1 60);
+
   color-scheme: light;
 }
 
@@ -86,6 +100,18 @@
   --chart-1: #7a80ee;
   --chart-grid: oklch(0.3 0.02 268);
   --shadow-color: 230 40% 2%;
+
+  --hero-from: oklch(0.38 0.15 268);
+  --hero-to: oklch(0.27 0.11 288);
+  --hero-glow: oklch(0.6 0.15 250 / 0.35);
+  --hero-fg: oklch(0.98 0 0);
+  --hero-muted: oklch(0.86 0.04 270);
+
+  --av-1-bg: oklch(0.32 0.07 268); --av-1-fg: oklch(0.88 0.07 268);
+  --av-2-bg: oklch(0.32 0.07 300); --av-2-fg: oklch(0.88 0.07 300);
+  --av-3-bg: oklch(0.32 0.05 200); --av-3-fg: oklch(0.88 0.06 195);
+  --av-4-bg: oklch(0.32 0.05 160); --av-4-fg: oklch(0.88 0.07 160);
+  --av-5-bg: oklch(0.33 0.05 70);  --av-5-fg: oklch(0.9 0.07 75);
   color-scheme: dark;
 }
 
@@ -185,6 +211,17 @@
   /* Space reserved under page content for the mobile bottom nav */
   .pb-nav { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 16px); }
   @media (min-width: 1024px) { .pb-nav { padding-bottom: 32px; } }
+  /* Brand hero: deep indigo → violet with a soft light bloom top-right */
+  .bg-hero {
+    background:
+      radial-gradient(90% 120% at 100% 0%, var(--hero-glow), transparent 55%),
+      radial-gradient(60% 80% at 0% 100%, oklch(0.3 0.12 290 / 0.5), transparent 60%),
+      linear-gradient(140deg, var(--hero-from), var(--hero-to));
+    color: var(--hero-fg);
+  }
+  .text-hero-muted { color: var(--hero-muted); }
+  /* Frosted chip on top of the hero */
+  .glass { background: oklch(1 0 0 / 0.14); box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.16); }
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { scrollbar-width: none; }
   .skeleton {

@@ -1,7 +1,10 @@
-import { AlertTriangle, ChevronRight, Receipt, Settings2, Wallet } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, CircleAlert, Receipt, Settings2, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MonthPicker } from "@/components/month-picker";
+import { ChildHero } from "@/components/parent/child-hero";
+import { cn } from "@/lib/cn";
+import { uuidOrUndefined } from "@/lib/validation";
 import { ClassBadge } from "@/components/class-badge";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusBadge } from "@/components/ui/badge";
@@ -19,11 +22,11 @@ import { GenerateButton } from "./generate-button";
 
 export const metadata: Metadata = { title: "Fees" };
 
-export default async function FeesPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function FeesPage({ searchParams }: { searchParams: Promise<{ month?: string; student?: string }> }) {
   const ctx = await requireCtx(["super_admin", "admin", "parent"]);
-  if (ctx.role === "parent") return <ParentFees ctx={ctx} />;
-
   const sp = await searchParams;
+  if (ctx.role === "parent") return <ParentFees ctx={ctx} studentId={uuidOrUndefined(sp.student)} />;
+
   const months = await monthOptions(ctx.academyId);
   const current = monthStart(todayPkt());
   const month = sp.month && months.includes(sp.month) ? sp.month : current;
@@ -122,62 +125,98 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
   );
 }
 
-/** FR-FEE-12 / P-07: each month with amount and status per child. */
-async function ParentFees({ ctx }: { ctx: Awaited<ReturnType<typeof requireCtx>> }) {
+/**
+ * FR-FEE-12 / P-07 — one child at a time (same switcher as every parent
+ * screen). The hero answers "do I owe anything?"; below, month by month.
+ */
+async function ParentFees({ ctx, studentId }: { ctx: Awaited<ReturnType<typeof requireCtx>>; studentId?: string }) {
   const [kids, rows] = await Promise.all([myChildren(ctx), parentFees(ctx)]);
   if (!kids.length) return <EmptyState icon={Wallet} title="No children linked" description="Contact the academy office." />;
+  const child = kids.find((k) => k.id === studentId) ?? kids[0]!;
+  const mine = rows.filter((r) => r.studentId === child.id);
+  const owed = (r: (typeof mine)[number]) => (r.status === "unpaid" ? r.amount : 0) + (r.paperAmount != null && !r.paperPaidAt ? r.paperAmount : 0);
+  const unpaid = mine.filter((r) => owed(r) > 0);
+  const due = unpaid.reduce((sum, r) => sum + owed(r), 0);
+  const paidTotal = mine.reduce((sum, r) => sum + (r.status === "paid" ? r.amount : 0) + (r.paperAmount != null && r.paperPaidAt ? r.paperAmount : 0), 0);
+
   return (
     <>
-      <PageHeader title="Fees" subtitle="Monthly fee status" bell />
-      <div className="space-y-6">
-        {kids.map((k) => {
-          const mine = rows.filter((r) => r.studentId === k.id);
-          const unpaid = mine.filter((r) => r.status === "unpaid" || (r.paperAmount != null && !r.paperPaidAt));
-          const due = unpaid.reduce((sum, row) => sum + (row.status === "unpaid" ? row.amount : 0) + (row.paperPaidAt ? 0 : row.paperAmount ?? 0), 0);
-          return (
-            <section key={k.id}>
-              <div className="mb-3 flex items-center gap-3">
-                <Avatar name={k.name} />
-                <div>
-                  <p className="font-semibold">{k.name}</p>
-                  <p className="text-[13px] text-muted">{k.className ?? "—"}</p>
-                </div>
+      <PageHeader title="Fees" bell />
+      <ChildHero kids={kids} child={child} basePath="/fees" compact>
+        {mine.length > 0 &&
+          (due > 0 ? (
+            <div className="glass flex items-center gap-3 rounded-2xl p-3.5">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/90 text-warning-fg">
+                <CircleAlert className="size-6" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="tabular text-2xl font-bold leading-8 tracking-tight">{formatMoney(due)} due</p>
+                <p className="text-hero-muted text-[13px]">
+                  {unpaid.length} month{unpaid.length === 1 ? "" : "s"} unpaid · please pay at the academy office
+                </p>
               </div>
-              {unpaid.length > 0 && (
-                <Notice tone="warning" className="mb-3" title={`${unpaid.length} month${unpaid.length === 1 ? "" : "s"} unpaid`}>
-                  {formatMoney(due)} due — please pay at the academy office.
-                </Notice>
-              )}
-              <Card>
-                <CardHeader title="Month by month" />
-                <ul className="divide-y divide-border border-t border-border">
-                  {mine.map((r) => (
-                    <li key={r.id} className="grid gap-2 px-4 py-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium">{formatMonth(r.month)}</p>
-                        <p className="text-[13px] text-muted">
-                          {r.status === "paid" && r.markedAt ? `Paid on ${formatDate(r.markedAt.toISOString().slice(0, 10))}` : r.status === "waived" ? "Waived" : "Not paid yet"}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <span>Monthly fee <strong className="tabular">{formatMoney(r.amount)}</strong></span>
-                        <StatusBadge status={r.status} />
-                      </div>
-                      {r.paperAmount != null && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                          <span>Paper money <strong className="tabular">{formatMoney(r.paperAmount)}</strong></span>
-                          <StatusBadge status={r.paperPaidAt ? "paid" : "unpaid"} />
-                        </div>
+            </div>
+          ) : (
+            <div className="glass flex items-center gap-3 rounded-2xl p-3.5">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/90 text-success-fg">
+                <CheckCircle2 className="size-6" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-2xl font-bold leading-8 tracking-tight">All fees paid</p>
+                <p className="text-hero-muted tabular text-[13px]">{formatMoney(paidTotal)} paid so far · thank you</p>
+              </div>
+            </div>
+          ))}
+      </ChildHero>
+
+      <SectionTitle>Month by month</SectionTitle>
+      {!mine.length ? (
+        <Card>
+          <EmptyState icon={Receipt} title="No fee months yet" description="Each month's fee appears here once the academy issues it." className="py-10" />
+        </Card>
+      ) : (
+        <Card className="overflow-hidden">
+          <ul className="divide-y divide-border">
+            {mine.map((r) => {
+              const open = owed(r) > 0;
+              return (
+                <li key={r.id} className={cn("px-4 py-3.5", open && "bg-warning-soft/30")}>
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={cn(
+                        "flex size-10 shrink-0 flex-col items-center justify-center rounded-xl text-center leading-none",
+                        open ? "bg-warning-soft text-warning-fg" : r.status === "waived" ? "bg-neutral-soft text-neutral-fg" : "bg-success-soft text-success-fg",
                       )}
-                    </li>
-                  ))}
-                  {!mine.length && <li className="px-4 py-6 text-center text-sm text-muted">No fee months yet.</li>}
-                </ul>
-              </Card>
-            </section>
-          );
-        })}
-      </div>
+                      aria-hidden
+                    >
+                      <span className="text-[10px] font-semibold uppercase">{formatMonth(r.month).slice(0, 3)}</span>
+                      <span className="text-[11px] font-bold">{r.month.slice(2, 4)}</span>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">{formatMonth(r.month)}</p>
+                      <p className="text-[13px] text-muted">
+                        {r.status === "paid" && r.markedAt ? `Paid on ${formatDate(r.markedAt.toISOString().slice(0, 10))}` : r.status === "waived" ? "Waived by the academy" : "Not paid yet"}
+                      </p>
+                    </div>
+                    <div className="text-end">
+                      <p className="tabular font-bold">{formatMoney(r.amount)}</p>
+                      <StatusBadge status={r.status} className="mt-0.5" />
+                    </div>
+                  </div>
+                  {r.paperAmount != null && (
+                    <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2 text-sm sm:ms-[52px]">
+                      <span className="text-muted">
+                        Paper money <strong className="tabular text-fg">{formatMoney(r.paperAmount)}</strong>
+                      </span>
+                      <StatusBadge status={r.paperPaidAt ? "paid" : "unpaid"} />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
     </>
   );
 }

@@ -23,7 +23,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <OfflineBanner />
       <Sidebar role={ctx.role} roles={ctx.roles} name={ctx.name} academyName={academy.name} unread={unread?.n ?? 0} />
       <div className="lg:ps-[264px]">
-        <main className="mx-auto w-full max-w-6xl px-4 pb-nav sm:px-6 lg:px-10 lg:pt-8">{children}</main>
+        {/* Parents read one child at a time: a focused column reads better than a stretched dashboard. */}
+        <main className={`mx-auto w-full ${ctx.role === "parent" ? "max-w-3xl" : "max-w-6xl"} px-4 pb-nav sm:px-6 lg:px-10 lg:pt-8`}>{children}</main>
       </div>
       <BottomNav role={ctx.role} />
     </div>

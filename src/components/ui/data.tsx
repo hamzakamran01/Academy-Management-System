@@ -95,14 +95,14 @@ export function ProgressBar({
 }
 
 const AVATAR_TONES = [
-  "bg-primary-soft text-primary-soft-fg",
-  "bg-success-soft text-success-fg",
-  "bg-info-soft text-info-fg",
-  "bg-warning-soft text-warning-fg",
-  "bg-danger-soft text-danger-fg",
+  "bg-[var(--av-1-bg)] text-[var(--av-1-fg)]",
+  "bg-[var(--av-2-bg)] text-[var(--av-2-fg)]",
+  "bg-[var(--av-3-bg)] text-[var(--av-3-fg)]",
+  "bg-[var(--av-4-bg)] text-[var(--av-4-fg)]",
+  "bg-[var(--av-5-bg)] text-[var(--av-5-fg)]",
 ];
 
-export function Avatar({ name, size = "md", className }: { name: string; size?: "sm" | "md" | "lg"; className?: string }) {
+export function Avatar({ name, size = "md", className }: { name: string; size?: "xs" | "sm" | "md" | "lg" | "xl"; className?: string }) {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return (
@@ -110,9 +110,11 @@ export function Avatar({ name, size = "md", className }: { name: string; size?: 
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full font-semibold",
         AVATAR_TONES[h % AVATAR_TONES.length],
+        size === "xs" && "size-6 text-[10px]",
         size === "sm" && "size-8 text-xs",
         size === "md" && "size-10 text-sm",
         size === "lg" && "size-14 text-lg",
+        size === "xl" && "size-16 text-xl",
         className,
       )}
       aria-hidden

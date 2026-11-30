@@ -8,7 +8,7 @@ import { forbidden } from "@/server/http";
 import { teacherClassSubjectIds } from "@/server/policy/scope";
 import { listAnnouncements } from "./announcements";
 import { feeOverview, financeSummary, parentFees } from "./fees";
-import { parentClassLog, teacherConsistency, teacherToday, teachingDay } from "./teaching";
+import { homeworkForStudent, parentClassLog, teacherConsistency, teacherToday, teachingDay } from "./teaching";
 import { studentResults } from "./results";
 import { netForMonth } from "./salaries";
 import { myChildren } from "./students";
@@ -97,14 +97,27 @@ export async function parentDashboard(ctx: Ctx, studentId?: string) {
   if (!kids.length) return { kids, child: null };
   const child = kids.find((k) => k.id === studentId) ?? kids[0]!;
   const month = monthStart(todayPkt());
-  const [results, fees, classLog, ann] = await Promise.all([studentResults(ctx, child.id), parentFees(ctx), parentClassLog(ctx, child.id, 3), listAnnouncements(ctx, 3)]);
+  const today = todayPkt();
+  const [results, fees, classLog, ann, hw] = await Promise.all([
+    studentResults(ctx, child.id),
+    parentFees(ctx),
+    parentClassLog(ctx, child.id, 3),
+    listAnnouncements(ctx, 3),
+    homeworkForStudent(ctx, child.id, 0),
+  ]);
   const feeThisMonth = fees.find((f) => f.studentId === child.id && f.month === month) ?? null;
-  const unpaidMonths = fees.filter((f) => f.studentId === child.id && f.status === "unpaid").length;
+  const mine = fees.filter((f) => f.studentId === child.id);
+  const unpaidMonths = mine.filter((f) => f.status === "unpaid").length;
+  // Same rule as the Fees screen: unpaid monthly fee + unpaid paper money.
+  const due = mine.reduce((sum, f) => sum + (f.status === "unpaid" ? f.amount : 0) + (f.paperAmount != null && !f.paperPaidAt ? f.paperAmount : 0), 0);
   return {
     kids,
     child,
     latestResult: results.items[0] ?? null,
     overall: results.overall,
+    overallGrade: results.overallGrade,
+    due,
+    homeworkDue: hw.filter((h) => h.dueDate >= today).sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
     feeThisMonth,
     unpaidMonths,
     // Most recent entry per subject from the last few days.

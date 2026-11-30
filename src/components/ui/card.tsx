@@ -61,8 +61,8 @@ export function CardLink({
 
 export function SectionTitle({ children, action, className }: { children: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-center justify-between gap-3 px-1 pb-2 pt-1", className)}>
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">{children}</h2>
+    <div className={cn("flex items-end justify-between gap-3 px-0.5 pb-2.5 pt-1", className)}>
+      <h2 className="text-[15px] font-semibold tracking-tight text-fg">{children}</h2>
       {action}
     </div>
   );

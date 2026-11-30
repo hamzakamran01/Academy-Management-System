@@ -19,10 +19,10 @@ import { ParentResults } from "./parent-results";
 
 export const metadata: Metadata = { title: "Results" };
 
-export default async function ResultsPage({ searchParams }: { searchParams: Promise<{ tab?: string; classId?: string; student?: string; test?: string; new?: string }> }) {
+export default async function ResultsPage({ searchParams }: { searchParams: Promise<{ tab?: string; classId?: string; student?: string; test?: string; new?: string; subject?: string }> }) {
   const ctx = await requireCtx();
   const sp = await searchParams;
-  if (ctx.role === "parent") return <ParentResults ctx={ctx} studentId={uuidOrUndefined(sp.student)} highlight={uuidOrUndefined(sp.test)} />;
+  if (ctx.role === "parent") return <ParentResults ctx={ctx} studentId={uuidOrUndefined(sp.student)} highlight={uuidOrUndefined(sp.test)} subject={sp.subject?.slice(0, 80)} />;
 
   const classId = uuidOrUndefined(sp.classId);
   const [drafts, options, classes] = await Promise.all([listAssessments(ctx, { classId, status: "draft" }), classSubjectOptions(ctx), listClasses(ctx)]);
