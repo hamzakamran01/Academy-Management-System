@@ -85,9 +85,6 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
               <li key={s.id} className="px-4 py-3 sm:flex sm:items-center sm:gap-3">
                 {/* Phones: subject on its own line, teacher picker full-width below — nothing overlaps. */}
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-sm font-bold text-primary-soft-fg" aria-hidden>
-                    {s.subjectName.slice(0, 1).toUpperCase()}
-                  </span>
                   <div className="min-w-0 flex-1">
                     <p className="flex min-w-0 items-center gap-2 font-medium">
                       <span className="truncate">{s.subjectName}</span>
@@ -106,7 +103,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                   )}
                 </div>
                 {admin && (
-                  <div className="mt-2.5 flex items-center gap-1 ps-12 sm:mt-0 sm:w-64 sm:shrink-0 sm:ps-0">
+                  <div className="mt-2.5 flex items-center gap-1 sm:mt-0 sm:w-64 sm:shrink-0 sm:ps-0">
                     <TeacherPicker classSubjectId={s.id} teacherId={s.teacherId} teachers={teachers} />
                     <div className="max-sm:hidden">
                       <SubjectRowMenu classSubjectId={s.id} name={s.subjectName} isOptional={s.isOptional} />

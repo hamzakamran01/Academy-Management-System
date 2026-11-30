@@ -5,15 +5,18 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/data";
 import { EmptyState } from "@/components/ui/feedback";
+import { Pagination } from "@/components/ui/pagination";
+import { PAGE, pageHref, pageParam, paginate } from "@/lib/paginate";
 import { formatMoney, formatMonth } from "@/lib/format";
 import { requireCtx } from "@/server/auth/session";
 import { unpaidMultiple } from "@/server/modules/fees";
 
 export const metadata: Metadata = { title: "Unpaid 2+ months" };
 
-export default async function UnpaidPage() {
+export default async function UnpaidPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const ctx = await requireCtx(["super_admin", "admin"]);
-  const rows = await unpaidMultiple(ctx);
+  const [rows, sp] = await Promise.all([unpaidMultiple(ctx), searchParams]);
+  const pg = paginate(rows, pageParam(sp.page), PAGE.feed);
   const total = rows.reduce((n, r) => n + ("amount" in r ? (r.amount as number) : 0), 0);
   return (
     <>
@@ -25,8 +28,9 @@ export default async function UnpaidPage() {
       {rows.length === 0 ? (
         <EmptyState icon={PartyPopper} title="Nobody is 2+ months behind" description="Great collection discipline." />
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-card">
-          {rows.map((r) => (
+        <>
+        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
+          {pg.items.map((r) => (
             <li key={r.studentId}>
               <Link href={`/students/${r.studentId}?tab=fees`} className="flex items-start gap-3 px-4 py-3 hover:bg-surface-2">
                 <Avatar name={r.name} />
@@ -51,6 +55,8 @@ export default async function UnpaidPage() {
             </li>
           ))}
         </ul>
+        <Pagination page={pg.page} pageSize={PAGE.feed} total={pg.total} href={pageHref("/fees/unpaid", {})} />
+        </>
       )}
       <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[13px] text-muted">
         <Phone className="size-3.5" aria-hidden /> Parent numbers are on each student's profile.

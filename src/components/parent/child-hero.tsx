@@ -1,10 +1,10 @@
-import { ChevronRight, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { initials } from "@/lib/format";
+import { KidAvatar } from "./kid-avatar";
 
-export type HeroChild = { id: string; name: string; className: string | null; rollNo?: string | null; readOnly?: boolean };
+export type HeroChild = { id: string; name: string; gender?: string | null; className: string | null; rollNo?: string | null; readOnly?: boolean };
 
 /**
  * The parent's anchor on every screen: who we're looking at, in the brand
@@ -46,9 +46,7 @@ export function ChildHero({
                     on ? "bg-white text-[var(--hero-from)] shadow-xs" : "glass text-white hover:bg-white/20",
                   )}
                 >
-                  <span className={cn("flex size-7 items-center justify-center rounded-full text-[11px] font-bold", on ? "bg-primary-soft text-primary-soft-fg" : "bg-white/20 text-white")}>
-                    {initials(k.name)}
-                  </span>
+                  <KidAvatar gender={k.gender} size={28} className="rounded-full" />
                   {k.name.split(" ")[0]}
                 </Link>
               );
@@ -57,12 +55,7 @@ export function ChildHero({
         )}
 
         <div className="flex items-center gap-3.5">
-          <span
-            className={cn("glass flex shrink-0 items-center justify-center rounded-2xl font-bold text-white", compact ? "size-11 text-base" : "size-14 text-lg")}
-            aria-hidden
-          >
-            {initials(child.name)}
-          </span>
+          <KidAvatar gender={child.gender} size={compact ? 48 : 60} ring />
           <div className="min-w-0 flex-1">
             <p className={cn("truncate font-bold tracking-tight", compact ? "text-lg leading-6" : "text-xl leading-7")}>{child.name}</p>
             <p className="text-hero-muted mt-0.5 truncate text-[13px] font-medium">
@@ -83,24 +76,4 @@ export function ChildHero({
   );
 }
 
-/** A frosted metric inside the hero: small label over a big value; tappable when `href` is set. */
-export function HeroStat({ label, value, sub, href, className }: { label: string; value: ReactNode; sub?: ReactNode; href?: string; className?: string }) {
-  const body = (
-    <>
-      <p className="text-hero-muted flex items-center justify-between gap-1 truncate text-xs font-medium">
-        {label}
-        {href && <ChevronRight className="size-3.5 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5" aria-hidden />}
-      </p>
-      <p className="tabular mt-0.5 truncate text-[17px] font-bold leading-7 tracking-tight sm:text-xl">{value}</p>
-      {sub && <p className="text-hero-muted mt-0.5 truncate text-xs">{sub}</p>}
-    </>
-  );
-  const cls = cn("glass block min-w-0 rounded-2xl px-3 py-2.5 sm:px-3.5 sm:py-3", className);
-  return href ? (
-    <Link href={href} className={cn(cls, "group transition-[background-color,transform] hover:bg-white/20 active:scale-[0.97]")}>
-      {body}
-    </Link>
-  ) : (
-    <div className={cls}>{body}</div>
-  );
-}
+export { HeroStat } from "@/components/ui/hero";

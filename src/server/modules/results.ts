@@ -201,6 +201,9 @@ export async function listAssessments(ctx: Ctx, f: { classId?: string; status?: 
       className: classes.name,
       subjectName: subjects.name,
       entered: sql<number>`(select count(*)::int from ${marks} m where m.assessment_id = "assessments"."id")`,
+      // Class average as a percentage of the total (absent excluded).
+      avgPct: sql<number | null>`(select round(avg(m.value) * 100 / "assessments"."total_marks", 1)::float from ${marks} m where m.assessment_id = "assessments"."id" and not m.is_absent and m.value is not null)`,
+      editableUntil: assessments.editableUntil,
     })
     .from(assessments)
     .innerJoin(classSubjects, eq(classSubjects.id, assessments.classSubjectId))
@@ -215,7 +218,7 @@ export async function listAssessments(ctx: Ctx, f: { classId?: string; status?: 
       ),
     )
     .orderBy(desc(assessments.date), desc(assessments.createdAt))
-    .limit(200);
+    .limit(500);
 }
 
 // ─── Marks sheet ────────────────────────────────────────────────────────────

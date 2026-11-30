@@ -1,6 +1,7 @@
-import { BookOpen, CalendarClock, ChevronRight, GraduationCap, Megaphone, NotebookPen } from "lucide-react";
+import { BookOpen, ChevronRight, GraduationCap, Megaphone, NotebookPen } from "lucide-react";
 import Link from "next/link";
 import { ChildHero, HeroStat } from "@/components/parent/child-hero";
+import { DueChip } from "@/components/parent/due-chip";
 import { LogBody } from "@/components/teaching-log";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { EmptyState, Notice } from "@/components/ui/feedback";
@@ -176,18 +177,6 @@ function DayChip({ date, today }: { date: string; today: string }) {
   const label = date === today ? "Today" : date === addDays(today, -1) ? "Yesterday" : formatDate(date).slice(0, 6);
   return (
     <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", date === today ? "bg-primary-soft text-primary-soft-fg" : "bg-surface-2 text-muted")}>
-      {label}
-    </span>
-  );
-}
-
-/** Due date in plain words: Today (amber), Tomorrow, or the date. */
-export function DueChip({ date, today }: { date: string; today: string }) {
-  const label = date === today ? "Due today" : date === addDays(today, 1) ? "Tomorrow" : date < today ? formatDate(date).slice(0, 6) : formatDate(date).slice(0, 6);
-  const tone = date === today ? "bg-warning-soft text-warning-fg" : date < today ? "bg-surface-2 text-muted" : "bg-info-soft text-info-fg";
-  return (
-    <span className={cn("inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold", tone)}>
-      <CalendarClock className="size-3.5" aria-hidden />
       {label}
     </span>
   );

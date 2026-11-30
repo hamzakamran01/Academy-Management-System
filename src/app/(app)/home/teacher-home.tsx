@@ -6,6 +6,8 @@ import { DayStrip, LogBody, LogPill } from "@/components/teaching-log";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { ProgressBar } from "@/components/ui/data";
+import { ScoreRing } from "@/components/ui/score";
+import { HeroStat } from "@/components/ui/hero";
 import { EmptyState, Notice } from "@/components/ui/feedback";
 import { cn } from "@/lib/cn";
 import type { teacherDashboard } from "@/server/modules/dashboards";
@@ -50,33 +52,39 @@ function ClassMenu({ d, classes, drafts }: { d: D; classes: TeacherClass[]; draf
 
   return (
     <div className="space-y-5">
-      {/* Today at a glance */}
-      <Card className="overflow-hidden">
-        <div className="flex items-center gap-4 p-4">
-          <ProgressRing pct={pct} label={`${done}/${total}`} done={allDone} />
+      {/* Today at a glance — the brand hero */}
+      <section className="bg-hero relative overflow-hidden rounded-[22px] p-4 shadow-raised sm:p-5" aria-label="Today">
+        <div className="flex items-center gap-4">
+          <ScoreRing pct={pct} size={76} stroke={7} onHero label={`${done}/${total}`} />
           <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-semibold">
-              {!log.isWorkingDay ? (log.holiday ? `Holiday · ${log.holiday}` : "No classes today") : allDone ? "All of today's logs are done" : `${total - done} log${total - done === 1 ? "" : "s"} to write today`}
+            <p className="text-lg font-bold leading-6 tracking-tight">
+              {!log.isWorkingDay ? (log.holiday ? `Holiday · ${log.holiday}` : "No classes today") : allDone ? "All logs done today" : `${total - done} log${total - done === 1 ? "" : "s"} to write`}
             </p>
-            <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
+            <p className="text-hero-muted mt-1 flex items-center gap-1.5 text-[13px]">
               {log.streak > 0 ? (
                 <>
-                  <Flame className="size-4 text-warning" aria-hidden />
+                  <Flame className="size-4 text-amber-300" aria-hidden />
                   <span>
-                    <span className="tabular font-semibold text-fg">{log.streak}</span>-day streak — keep it going
+                    <span className="tabular font-semibold text-white">{log.streak}</span>-day streak — keep it going
                   </span>
                 </>
               ) : (
                 "Write a short log after each class"
               )}
             </p>
-            <div className="mt-2.5">
-              <DayStrip size="sm" days={log.strip.map((s) => ({ date: s.date, state: s.done ? "done" : s.partial ? "partial" : s.date === log.today ? "open" : "missed" }))} />
-            </div>
           </div>
           {allDone && log.isWorkingDay && <Mascot mood="proud" className="hidden size-16 shrink-0 sm:block" />}
         </div>
-      </Card>
+        <div className="glass mt-4 rounded-2xl px-3.5 py-3">
+          <p className="text-hero-muted mb-2 text-xs font-medium">Last {log.strip.length} working days</p>
+          <DayStrip size="sm" days={log.strip.map((x) => ({ date: x.date, state: x.done ? "done" : x.partial ? "partial" : x.date === log.today ? "open" : "missed" }))} />
+        </div>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <HeroStat label="Logs left" value={String(total - done)} sub="today" />
+          <HeroStat href="/results?tab=draft" label="Tests to finish" value={String(drafts.length)} sub={drafts.length ? "tap to enter" : "all clear"} />
+          <HeroStat href="/my-progress" label="Streak" value={`${log.streak}d`} sub="My logs" />
+        </div>
+      </section>
 
       <DraftsNotice drafts={drafts} />
 
@@ -243,32 +251,5 @@ function MyLogsLink() {
       </span>
       <ChevronRight className="size-5 text-subtle" aria-hidden />
     </Link>
-  );
-}
-
-/** Circular progress for today's logs. */
-function ProgressRing({ pct, label, done }: { pct: number; label: string; done: boolean }) {
-  const r = 26;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className="relative size-16 shrink-0" role="img" aria-label={`${label} logs written today`}>
-      <svg viewBox="0 0 64 64" className="size-16 -rotate-90">
-        <circle cx="32" cy="32" r={r} fill="none" stroke="var(--surface-3)" strokeWidth="6" />
-        <circle
-          cx="32"
-          cy="32"
-          r={r}
-          fill="none"
-          stroke={done ? "var(--success)" : "var(--primary)"}
-          strokeWidth="6"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - pct / 100)}
-          className="ring-progress"
-          style={{ "--ring-c": c } as React.CSSProperties}
-        />
-      </svg>
-      <span className="tabular absolute inset-0 flex items-center justify-center text-sm font-bold">{label}</span>
-    </div>
   );
 }

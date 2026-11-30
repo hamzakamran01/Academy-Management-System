@@ -1,18 +1,16 @@
 import { cn } from "@/lib/cn";
 
 /**
- * Solid colours for class badges, all dark enough for white text in both
- * themes. Order is fixed — changing it re-colours every class.
+ * Tonal colours for class badges (soft tint + strong text), shared with the
+ * avatar palette so classes and people sit in one calm family. Order is
+ * fixed — changing it re-colours every class.
  */
 const PALETTE = [
-  "bg-[oklch(0.5_0.2_268)]", // indigo
-  "bg-[oklch(0.52_0.17_240)]", // blue
-  "bg-[oklch(0.52_0.1_195)]", // teal
-  "bg-[oklch(0.52_0.13_155)]", // emerald
-  "bg-[oklch(0.58_0.16_55)]", // orange
-  "bg-[oklch(0.53_0.19_25)]", // red
-  "bg-[oklch(0.52_0.19_350)]", // pink
-  "bg-[oklch(0.5_0.2_305)]", // violet
+  "bg-[var(--av-1-bg)] text-[var(--av-1-fg)]",
+  "bg-[var(--av-2-bg)] text-[var(--av-2-fg)]",
+  "bg-[var(--av-3-bg)] text-[var(--av-3-fg)]",
+  "bg-[var(--av-4-bg)] text-[var(--av-4-fg)]",
+  "bg-[var(--av-5-bg)] text-[var(--av-5-fg)]",
 ] as const;
 
 /** "Grade 9 – A" → "9A", "FSc Pre-Medical" → "FP": short text for the badge. */
@@ -38,12 +36,12 @@ function colourFor(name: string): string {
   return PALETTE[h % PALETTE.length]!;
 }
 
-/** A solid coloured square that stands for a class wherever it appears. */
+/** A tinted square that stands for a class wherever it appears. */
 export function ClassBadge({ name, size = "md", className }: { name: string; size?: "sm" | "md" | "lg"; className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-xl font-bold tracking-tight text-white shadow-xs",
+        "inline-flex shrink-0 items-center justify-center rounded-xl font-bold tracking-tight",
         colourFor(name),
         size === "sm" && "size-9 rounded-lg text-xs",
         size === "md" && "size-11 text-[15px]",

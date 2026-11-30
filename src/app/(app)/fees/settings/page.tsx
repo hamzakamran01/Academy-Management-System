@@ -1,7 +1,8 @@
-import { ChevronLeft, ChevronRight, Search, Wallet } from "lucide-react";
+import { Search, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/shell/page-header";
+import { Pagination } from "@/components/ui/pagination";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Avatar, ListCard } from "@/components/ui/data";
@@ -84,15 +85,7 @@ export default async function FeeSettingsPage({ searchParams }: { searchParams: 
       ) : (
         <EmptyState icon={q ? Search : Wallet} title={q ? "No matching students" : missingFee ? "No students in this class need a fee" : "No students found"} description={q ? "Try a different name, registration number or phone number." : missingFee ? undefined : "Admit a student to set their monthly fee."} />
       )}
-      {showStudents && (lastPage > 1 || page > 1) && (
-        <nav aria-label="Student fee pages" className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm text-muted">Page {Math.min(page, lastPage)} of {lastPage}</span>
-          <div className="flex gap-2">
-            {page > 1 && <Link href={href(Math.min(page - 1, lastPage))} className={buttonVariants({ variant: "secondary" })} aria-label="Previous page"><ChevronLeft aria-hidden /></Link>}
-            {page < lastPage && <Link href={href(page + 1)} className={buttonVariants({ variant: "secondary" })} aria-label="Next page"><ChevronRight aria-hidden /></Link>}
-          </div>
-        </nav>
-      )}
+      {showStudents && <Pagination page={Math.min(page, lastPage)} pageSize={pageSize} total={total} href={(p) => href(p)} />}
     </div>
   );
 }

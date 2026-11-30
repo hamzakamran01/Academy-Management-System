@@ -2,7 +2,7 @@ import { History, Lock } from "lucide-react";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
-import { ButtonLink } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/feedback";
 import { SearchInput } from "@/components/ui/field";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
@@ -12,6 +12,7 @@ import { requireCtx } from "@/server/auth/session";
 import { listActivity } from "@/server/modules/admin";
 
 export const metadata: Metadata = { title: "Activity log" };
+const PAGE_SIZE = 25;
 export const dynamic = "force-dynamic";
 
 const TYPES = [
@@ -42,7 +43,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const type = TYPES.some(([k]) => k === sp.type) ? sp.type : undefined;
-  const rows = await listActivity(ctx, { q: sp.q, entityType: type, limit: 50, offset: (page - 1) * 50 });
+  const rows = await listActivity(ctx, { q: sp.q, entityType: type, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
   const qs = (p: number) => `/activity?${new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(type ? { type } : {}), page: String(p) })}`;
 
   return (
@@ -89,10 +90,8 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
           })}
         </ol>
       )}
-      <div className="mt-2 flex justify-between">
-        {page > 1 ? <ButtonLink href={qs(page - 1)} variant="secondary" size="sm">Newer</ButtonLink> : <span />}
-        {rows.length === 50 && <ButtonLink href={qs(page + 1)} variant="secondary" size="sm">Older</ButtonLink>}
-      </div>
+      {/* Total is open-ended (append-only log): show one page beyond the current while it's full. */}
+      <Pagination page={page} pageSize={PAGE_SIZE} total={(page - 1) * PAGE_SIZE + rows.length + (rows.length === PAGE_SIZE ? 1 : 0)} href={qs} showTotal={false} />
     </>
   );
 }

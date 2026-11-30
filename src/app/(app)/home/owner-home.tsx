@@ -1,8 +1,10 @@
-import { ArrowRight, Banknote, ChevronDown, CircleDollarSign, Hourglass, ServerCog, TrendingUp, UserMinus, UserPlus, Users, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronDown, ChevronRight, CircleDollarSign, Hourglass, ServerCog, UserPlus, Users, Wallet } from "lucide-react";
 import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardBody, CardHeader, SectionTitle } from "@/components/ui/card";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { Hero, HeroStat } from "@/components/ui/hero";
+import { ScoreRing } from "@/components/ui/score";
+import { cn } from "@/lib/cn";
 import { Avatar, ProgressBar, StatTile } from "@/components/ui/data";
 import { DayStrip } from "@/components/teaching-log";
 import { formatMoney, formatMoneyCompact, formatMonth, formatPercent, formatRelative, formatTime } from "@/lib/format";
@@ -16,56 +18,67 @@ export function OwnerHome({ d }: { d: D }) {
   const pct = f.recoveryPct ?? 0;
   return (
     <div className="space-y-5">
-      <section aria-labelledby="owner-quick-actions" className="rounded-2xl border border-border bg-surface p-4 shadow-card sm:p-6">
-        <h2 id="owner-quick-actions" className="text-lg font-bold tracking-tight">Quick actions</h2>
-        <div className="mt-3 grid gap-2 min-[420px]:grid-cols-2 xl:grid-cols-3">
-          <Link href="/students/new" className={buttonVariants({ className: "min-h-12 justify-start" })}><UserPlus aria-hidden /> Admit student <ArrowRight className="ms-auto" aria-hidden /></Link>
-          <Link href="/fees" className={buttonVariants({ variant: "secondary", className: "min-h-12 justify-start" })}><Wallet aria-hidden /> Record fees <ArrowRight className="ms-auto" aria-hidden /></Link>
-          <Link href="/fees/settings" className={buttonVariants({ variant: "secondary", className: "min-h-12 justify-start" })}><CircleDollarSign aria-hidden /> Set student fees <ArrowRight className="ms-auto" aria-hidden /></Link>
+      {/* Money first: the brand hero answers "how is this month going?" */}
+      <Hero aria-label={`Fees recovered in ${formatMonth(d.month)}`}>
+        <Link href="/finance" className="group flex items-center gap-4 rounded-2xl" aria-label="Open finance summary">
+          <ScoreRing pct={pct} size={80} stroke={7} onHero label={formatPercent(f.recoveryPct, 0)} />
+          <div className="min-w-0 flex-1">
+            <p className="text-hero-muted text-xs font-medium">Recovered · {formatMonth(d.month)}</p>
+            <p className="tabular mt-0.5 truncate text-[28px] font-bold leading-9 tracking-tight sm:text-4xl">{formatMoney(f.recovered)}</p>
+            <p className="text-hero-muted text-[13px]">
+              of <span className="tabular font-semibold text-white">{formatMoney(f.expected)}</span> expected
+            </p>
+          </div>
+          <ChevronRight className="size-5 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5" aria-hidden />
+        </Link>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          <HeroStat href="/fees" label="Pending" value={formatMoneyCompact(f.pending)} sub={`${f.counts.unpaid} unpaid`} />
+          <HeroStat href="/salaries" label="Salaries paid" value={formatMoneyCompact(d.salaries.salaryPaid)} sub={`${formatMoneyCompact(d.salaries.salaryPending)} pending`} />
+          <HeroStat href="/finance" label="Net" value={formatMoneyCompact(d.salaries.net)} sub="this month" />
         </div>
-      </section>
+      </Hero>
 
       {(f.feeNotSetCount > 0 || d.tests.overdue > 0) && (
-        <section aria-label="Needs attention" className="flex flex-wrap gap-2">
-          {f.feeNotSetCount > 0 && <Link href="/fees/settings?missing=1" className={buttonVariants({ variant: "secondary", className: "min-h-12" })}>{f.feeNotSetCount} {f.feeNotSetCount === 1 ? "student needs" : "students need"} a fee <ArrowRight aria-hidden /></Link>}
-          {d.tests.overdue > 0 && <Link href="/results" className={buttonVariants({ variant: "secondary", className: "min-h-12" })}>{d.tests.overdue} overdue {d.tests.overdue === 1 ? "result" : "results"} <ArrowRight aria-hidden /></Link>}
+        <section aria-label="Needs attention" className="grid gap-2 sm:grid-cols-2">
+          {f.feeNotSetCount > 0 && (
+            <AttentionLink href="/fees/settings?missing=1">
+              {f.feeNotSetCount} {f.feeNotSetCount === 1 ? "student needs" : "students need"} a fee
+            </AttentionLink>
+          )}
+          {d.tests.overdue > 0 && (
+            <AttentionLink href="/results">
+              {d.tests.overdue} overdue {d.tests.overdue === 1 ? "result" : "results"} to publish
+            </AttentionLink>
+          )}
         </section>
       )}
 
-      <Link href="/finance" className="block" aria-label="Open finance summary">
-        <Card className="overflow-hidden transition-colors hover:bg-surface-2">
-          <div className="bg-[linear-gradient(135deg,oklch(0.46_0.2_272),oklch(0.36_0.17_285))] p-4 text-white sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm text-white/75">Recovered · {formatMonth(d.month)}</p>
-                <p className="tabular mt-1 text-2xl font-bold leading-tight sm:text-4xl tracking-tight">{formatMoney(f.recovered)}</p>
-                <p className="text-sm text-white/75">
-                  of <span className="tabular font-semibold text-white">{formatMoney(f.expected)}</span> expected
-                </p>
-              </div>
-              <div className="rounded-2xl bg-white/12 px-3 py-2 text-center ring-1 ring-white/20">
-                <p className="tabular text-xl font-bold sm:text-2xl">{formatPercent(f.recoveryPct, 0)}</p>
-                <p className="text-[11px] text-white/75">recovery</p>
-              </div>
-            </div>
-            <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/20">
-              <div className="h-full rounded-full bg-white" style={{ width: `${Math.min(100, pct)}%` }} />
-            </div>
-            <p className="mt-2 text-[13px] text-white/80">
-              Pending <span className="tabular font-semibold text-white">{formatMoney(f.pending)}</span> · {f.counts.unpaid} students unpaid
-            </p>
-          </div>
-        </Card>
-      </Link>
+      <section aria-label="Quick actions" className="grid grid-cols-3 gap-2">
+        {[
+          { href: "/students/new", label: "Admit student", icon: UserPlus, primary: true },
+          { href: "/fees", label: "Record fees", icon: Wallet },
+          { href: "/fees/settings", label: "Student fees", icon: CircleDollarSign },
+        ].map(({ href, label, icon: Icon, primary }) => (
+          <Link
+            key={href}
+            href={href}
+            className={cn(
+              "flex min-h-[84px] flex-col items-center justify-center gap-2 rounded-2xl border p-3 text-center text-[13px] font-semibold leading-tight shadow-card transition-[background-color,transform] active:scale-[0.97]",
+              primary ? "border-primary bg-primary text-primary-fg hover:bg-primary-hover" : "border-border bg-surface hover:bg-surface-2",
+            )}
+          >
+            <Icon className="size-5" aria-hidden />
+            {label}
+          </Link>
+        ))}
+      </section>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Active students" value={d.students.active.toLocaleString("en-PK")} sub={d.students.addedThisMonth || d.students.removedThisMonth ? `${d.students.addedThisMonth} joined · ${d.students.removedThisMonth} left this month` : "No changes this month"} icon={Users} href="/students" />
+      <div className="grid grid-cols-2 gap-3">
+        <StatTile label="Active students" value={d.students.active.toLocaleString("en-PK")} sub={`${d.students.addedThisMonth} joined · ${d.students.removedThisMonth} left this month`} icon={Users} href="/students" />
         <StatTile label="At current fees" value={formatMoneyCompact(f.revenueAtCurrentFees)} sub="If everyone pays" icon={CircleDollarSign} tone="success" href="/fees/settings" />
-        <StatTile label="Salaries paid" value={formatMoneyCompact(d.salaries.salaryPaid)} sub={`of ${formatMoneyCompact(d.salaries.salaryBill)} · ${formatMoneyCompact(d.salaries.salaryPending)} pending`} icon={Banknote} tone="warning" href="/salaries" />
-        <StatTile label="Net this month" value={formatMoneyCompact(d.salaries.net)} sub="Recovered − salaries paid" icon={TrendingUp} tone={d.salaries.net < 0 ? "danger" : "info"} href="/finance" />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         <Card>
           <CardHeader
             title="Teaching log"
@@ -118,13 +131,7 @@ export function OwnerHome({ d }: { d: D }) {
         </Card>
       </div>
 
-      <SectionTitle>Students this month</SectionTitle>
-      <div className="grid grid-cols-2 gap-3">
-        <StatTile label="Admitted" value={d.students.addedThisMonth} icon={UserPlus} tone="success" href="/students" />
-        <StatTile label="Left" value={d.students.removedThisMonth} icon={UserMinus} tone="neutral" href="/students?status=removed" />
-      </div>
-
-      <details className="group rounded-xl border border-border bg-surface shadow-card">
+      <details className="group rounded-2xl border border-border bg-surface shadow-card">
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 font-semibold [&::-webkit-details-marker]:hidden">
           <ServerCog className="size-5 text-muted" aria-hidden /> System health
           <ChevronDown className="ms-auto size-5 text-muted group-open:rotate-180" aria-hidden />
@@ -138,6 +145,16 @@ export function OwnerHome({ d }: { d: D }) {
       </details>
       <p className="text-center text-xs text-muted">Updated {formatTime(d.asOf)}</p>
     </div>
+  );
+}
+
+function AttentionLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="group flex min-h-12 items-center gap-3 rounded-2xl border border-warning/40 bg-warning-soft/60 px-4 py-3 text-sm font-semibold text-warning-fg transition-colors hover:bg-warning-soft">
+      <AlertTriangle className="size-[18px] shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1">{children}</span>
+      <ArrowRight className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden />
+    </Link>
   );
 }
 

@@ -1,5 +1,6 @@
 import { BookOpen } from "lucide-react";
-import { ChildSwitcher } from "@/components/child-switcher";
+import { ClassTabs } from "@/components/parent/class-tabs";
+import { ChildHero } from "@/components/parent/child-hero";
 import { PageHeader } from "@/components/shell/page-header";
 import { LogBody } from "@/components/teaching-log";
 import { Card } from "@/components/ui/card";
@@ -8,20 +9,23 @@ import { todayPkt } from "@/lib/dates";
 import { formatDateShort } from "@/lib/format";
 import type { Ctx } from "@/server/auth/session";
 import { myChildren } from "@/server/modules/students";
-import { parentClassLog } from "@/server/modules/teaching";
+import { homeworkForStudent, parentClassLog } from "@/server/modules/teaching";
 
 /** Parent: what was taught in each subject over the last week, with homework. */
 export async function ParentProgress({ ctx, studentId }: { ctx: Ctx; studentId?: string }) {
   const kids = await myChildren(ctx);
   if (!kids.length) return <EmptyState icon={BookOpen} title="No children linked" />;
   const child = kids.find((k) => k.id === studentId) ?? kids[0]!;
-  const data = await parentClassLog(ctx, child.id, 7);
   const today = todayPkt();
+  const [data, hw] = await Promise.all([parentClassLog(ctx, child.id, 7), homeworkForStudent(ctx, child.id, 0)]);
+  const hwDue = hw.filter((h) => h.dueDate >= today).length;
 
   return (
     <>
-      <PageHeader title="In class" subtitle={`What ${child.name.split(" ")[0]} was taught this week`} bell />
-      <ChildSwitcher kids={kids} active={child.id} basePath="/progress" />
+      <PageHeader title="In class" bell />
+      <ChildHero kids={kids} child={child} basePath="/progress" compact />
+      <ClassTabs active="classwork" studentId={child.id} homeworkDue={hwDue} />
+      <p className="-mt-1 mb-3 px-0.5 text-[13px] text-muted">What {child.name.split(" ")[0]} was taught in the last 7 days.</p>
       {data.subjects.length === 0 ? (
         <EmptyState icon={BookOpen} title="No subjects yet" />
       ) : (
@@ -44,9 +48,9 @@ export async function ParentProgress({ ctx, studentId }: { ctx: Ctx; studentId?:
           {data.subjects.map((s) => (
             <li key={s.classSubjectId} id={`s-${s.classSubjectId}`} className="scroll-mt-32">
               <Card className="p-4">
-                <div className="mb-3 min-w-0">
-                  <p className="truncate text-base font-semibold">{s.subjectName}</p>
-                  {s.teacherName && <p className="truncate text-[13px] text-muted">{s.teacherName}</p>}
+                <div className="mb-3 flex min-w-0 items-baseline justify-between gap-3 border-b border-border pb-3">
+                  <p className="min-w-0 text-base font-semibold [overflow-wrap:anywhere]">{s.subjectName}</p>
+                  {s.teacherName && <p className="shrink-0 truncate text-[13px] text-muted">{s.teacherName}</p>}
                 </div>
                 {s.entries.length ? (
                   <ol className="space-y-3">

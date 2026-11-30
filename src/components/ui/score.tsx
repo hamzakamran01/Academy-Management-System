@@ -101,3 +101,61 @@ export function GradePill({ grade, band, size = "md", className }: { grade: stri
     </span>
   );
 }
+
+/**
+ * Compact column chart of percentages (oldest → newest). Pure CSS, scales to
+ * any width; on the hero it renders in white. Optional class-average dots.
+ */
+export function ScoreColumns({
+  points,
+  passPercent = 40,
+  onHero = false,
+  height = 56,
+  showLabels = false,
+  className,
+}: {
+  points: { pct: number | null; avg?: number | null; label?: string }[];
+  passPercent?: number;
+  onHero?: boolean;
+  height?: number;
+  showLabels?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex items-end gap-1.5", className)} style={{ height: height + (showLabels ? 34 : 0) }} role="img" aria-label={`Scores: ${points.map((p) => (p.pct == null ? "absent" : `${p.pct}%`)).join(", ")}`}>
+      {points.map((p, i) => {
+        const band = scoreBand(p.pct, passPercent);
+        const h = p.pct == null ? 4 : Math.max(4, (p.pct / 100) * height);
+        return (
+          <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+            {showLabels && <span className={cn("tabular text-[11px] font-semibold", onHero ? "text-white" : BAND[band].text)}>{p.pct == null ? "A" : Math.round(p.pct)}</span>}
+            <div className={cn("relative flex w-full items-end", onHero ? "max-w-2" : "max-w-7")} style={{ height }}>
+              <div
+                className={cn(
+                  "w-full transition-[height] duration-700",
+                  onHero ? "rounded-full" : "rounded-t-md rounded-b-sm",
+                  onHero ? (i === points.length - 1 ? "bg-white" : "bg-white/40") : p.pct == null ? "bg-surface-3" : BAND[band].fill,
+                  !onHero && i !== points.length - 1 && "opacity-80",
+                )}
+                style={{ height: h }}
+              />
+              {p.avg != null && <span className="absolute inset-x-0 h-0.5 rounded-full bg-fg/55" style={{ bottom: (p.avg / 100) * height }} title="Class average" />}
+            </div>
+            {showLabels && <span className="w-full truncate text-center text-[10px] font-medium text-muted">{p.label}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** You vs class average on one track (0–100%). */
+export function VersusBar({ pct, avg, passPercent = 40, className }: { pct: number | null; avg: number | null; passPercent?: number; className?: string }) {
+  const b = scoreBand(pct, passPercent);
+  return (
+    <div className={cn("relative h-2 w-full rounded-full bg-surface-3", className)} aria-hidden>
+      <div className={cn("absolute inset-y-0 start-0 rounded-full", BAND[b].fill)} style={{ width: `${Math.max(0, Math.min(100, pct ?? 0))}%` }} />
+      {avg != null && <span className="absolute -top-1 h-4 w-[3px] rounded-full bg-fg ring-2 ring-surface" style={{ left: `calc(${Math.max(0, Math.min(100, avg))}% - 1.5px)` }} />}
+    </div>
+  );
+}

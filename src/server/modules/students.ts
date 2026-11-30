@@ -582,7 +582,7 @@ export async function myChildren(ctx: Ctx) {
   const ids = await parentStudentIds(ctx.userId);
   if (!ids.length) return [];
   const rows = await db
-    .select({ id: students.id, name: students.name, status: students.status, className: classes.name, classId: classes.id, rollNo: enrollments.rollNo })
+    .select({ id: students.id, name: students.name, gender: students.gender, status: students.status, className: classes.name, classId: classes.id, rollNo: enrollments.rollNo })
     .from(students)
     .leftJoin(enrollments, and(eq(enrollments.studentId, students.id), isNull(enrollments.toDate)))
     .leftJoin(classes, eq(classes.id, enrollments.classId))

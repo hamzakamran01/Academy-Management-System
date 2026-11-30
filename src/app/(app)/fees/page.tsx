@@ -3,15 +3,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MonthPicker } from "@/components/month-picker";
 import { ChildHero } from "@/components/parent/child-hero";
+import { Hero, HeroStat } from "@/components/ui/hero";
+import { ScoreRing } from "@/components/ui/score";
 import { cn } from "@/lib/cn";
+import { PAGE, pageHref, pageParam, paginate } from "@/lib/paginate";
 import { uuidOrUndefined } from "@/lib/validation";
 import { ClassBadge } from "@/components/class-badge";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, CardBody, CardHeader, SectionTitle } from "@/components/ui/card";
-import { Avatar, ProgressBar } from "@/components/ui/data";
-import { EmptyState, Notice } from "@/components/ui/feedback";
+import { Card, SectionTitle } from "@/components/ui/card";
+import { ProgressBar } from "@/components/ui/data";
+import { EmptyState } from "@/components/ui/feedback";
+import { Pagination } from "@/components/ui/pagination";
 import { monthStart, todayPkt } from "@/lib/dates";
 import { formatDate, formatMoney, formatMonth } from "@/lib/format";
 import { isStaffAdmin } from "@/lib/roles";
@@ -22,10 +26,10 @@ import { GenerateButton } from "./generate-button";
 
 export const metadata: Metadata = { title: "Fees" };
 
-export default async function FeesPage({ searchParams }: { searchParams: Promise<{ month?: string; student?: string }> }) {
+export default async function FeesPage({ searchParams }: { searchParams: Promise<{ month?: string; student?: string; page?: string }> }) {
   const ctx = await requireCtx(["super_admin", "admin", "parent"]);
   const sp = await searchParams;
-  if (ctx.role === "parent") return <ParentFees ctx={ctx} studentId={uuidOrUndefined(sp.student)} />;
+  if (ctx.role === "parent") return <ParentFees ctx={ctx} studentId={uuidOrUndefined(sp.student)} page={pageParam(sp.page)} />;
 
   const months = await monthOptions(ctx.academyId);
   const current = monthStart(todayPkt());
@@ -67,26 +71,23 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
         </Card>
       ) : (
         <>
-          <Card className="mb-5">
-            <CardBody className="pt-4">
-              <div className="flex items-end justify-between gap-3">
-                <div>
-                  <p className="text-sm text-muted">{ctx.role === "teacher" ? "Your classes" : "All classes"} · {formatMonth(month)}</p>
-                  <p className="tabular mt-1 text-3xl font-bold tracking-tight">
-                    {o.totals.paid}
-                    <span className="text-lg font-semibold text-muted"> / {o.totals.total - o.totals.waived} paid</span>
-                  </p>
-                </div>
-                <p className="tabular text-2xl font-bold text-success-fg">{pctPaid}%</p>
+          <Hero className="mb-5">
+            <div className="flex items-center gap-4">
+              <ScoreRing pct={pctPaid} size={76} stroke={7} onHero />
+              <div className="min-w-0 flex-1">
+                <p className="text-hero-muted text-xs font-medium">All classes · {formatMonth(month)}</p>
+                <p className="tabular mt-0.5 text-[28px] font-bold leading-9 tracking-tight">
+                  {o.totals.paid}
+                  <span className="text-hero-muted text-lg font-semibold"> / {o.totals.total - o.totals.waived} paid</span>
+                </p>
               </div>
-              <ProgressBar className="mt-3" value={pctPaid} tone="success" label="Paid" />
-              <div className="mt-3 flex flex-wrap gap-2">
-                <StatusBadge status="paid" label={`${o.totals.paid} paid`} />
-                <StatusBadge status="unpaid" label={`${o.totals.unpaid} unpaid`} />
-                {o.totals.waived > 0 && <StatusBadge status="waived" label={`${o.totals.waived} waived`} />}
-              </div>
-            </CardBody>
-          </Card>
+            </div>
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              <HeroStat label="Paid" value={String(o.totals.paid)} sub="students" />
+              <HeroStat href="/fees/unpaid" label="Unpaid" value={String(o.totals.unpaid)} sub="students" />
+              <HeroStat label="Waived" value={String(o.totals.waived)} sub="this month" />
+            </div>
+          </Hero>
 
           <SectionTitle>By class</SectionTitle>
           {o.classes.length === 0 ? (
@@ -100,7 +101,7 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
                   <li key={c.id}>
                     <Link
                       href={`/fees/class/${c.id}?month=${month}`}
-                      className="group block rounded-xl border border-border bg-surface p-4 shadow-card transition-colors hover:bg-surface-2 active:bg-surface-3"
+                      className="group block rounded-2xl border border-border bg-surface p-4 shadow-card transition-[background-color,transform] hover:bg-surface-2 active:scale-[0.99]"
                     >
                       <div className="flex items-center gap-3">
                         <ClassBadge name={c.name} size="sm" />
@@ -129,7 +130,7 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
  * FR-FEE-12 / P-07 — one child at a time (same switcher as every parent
  * screen). The hero answers "do I owe anything?"; below, month by month.
  */
-async function ParentFees({ ctx, studentId }: { ctx: Awaited<ReturnType<typeof requireCtx>>; studentId?: string }) {
+async function ParentFees({ ctx, studentId, page }: { ctx: Awaited<ReturnType<typeof requireCtx>>; studentId?: string; page: number }) {
   const [kids, rows] = await Promise.all([myChildren(ctx), parentFees(ctx)]);
   if (!kids.length) return <EmptyState icon={Wallet} title="No children linked" description="Contact the academy office." />;
   const child = kids.find((k) => k.id === studentId) ?? kids[0]!;
@@ -137,6 +138,7 @@ async function ParentFees({ ctx, studentId }: { ctx: Awaited<ReturnType<typeof r
   const owed = (r: (typeof mine)[number]) => (r.status === "unpaid" ? r.amount : 0) + (r.paperAmount != null && !r.paperPaidAt ? r.paperAmount : 0);
   const unpaid = mine.filter((r) => owed(r) > 0);
   const due = unpaid.reduce((sum, r) => sum + owed(r), 0);
+  const pg = paginate(mine, page, PAGE.months);
   const paidTotal = mine.reduce((sum, r) => sum + (r.status === "paid" ? r.amount : 0) + (r.paperAmount != null && r.paperPaidAt ? r.paperAmount : 0), 0);
 
   return (
@@ -169,7 +171,9 @@ async function ParentFees({ ctx, studentId }: { ctx: Awaited<ReturnType<typeof r
           ))}
       </ChildHero>
 
-      <SectionTitle>Month by month</SectionTitle>
+      <SectionTitle>
+        <span id="months" className="scroll-mt-20">Month by month</span>
+      </SectionTitle>
       {!mine.length ? (
         <Card>
           <EmptyState icon={Receipt} title="No fee months yet" description="Each month's fee appears here once the academy issues it." className="py-10" />
@@ -177,7 +181,7 @@ async function ParentFees({ ctx, studentId }: { ctx: Awaited<ReturnType<typeof r
       ) : (
         <Card className="overflow-hidden">
           <ul className="divide-y divide-border">
-            {mine.map((r) => {
+            {pg.items.map((r) => {
               const open = owed(r) > 0;
               return (
                 <li key={r.id} className={cn("px-4 py-3.5", open && "bg-warning-soft/30")}>
@@ -217,6 +221,7 @@ async function ParentFees({ ctx, studentId }: { ctx: Awaited<ReturnType<typeof r
           </ul>
         </Card>
       )}
+      <Pagination page={pg.page} pageSize={PAGE.months} total={pg.total} href={pageHref("/fees", { student: child.id }, "months")} />
     </>
   );
 }

@@ -133,8 +133,7 @@ export const MENU: Record<Role, NavGroup[]> = {
     { label: "My child", items: [
       { href: "/home", label: "Home", icon: Home },
       { href: "/results", label: "Results", icon: GraduationCap },
-      { href: "/progress", label: "In class", icon: BookOpen },
-      { href: "/homework", label: "Homework", icon: NotebookPen },
+      { href: "/progress", label: "In class", icon: BookOpen, match: ["/homework"] },
       { href: "/fees", label: "Fees", icon: Wallet },
     ] },
     { label: "Academy", items: [

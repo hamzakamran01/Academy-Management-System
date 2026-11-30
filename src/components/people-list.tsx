@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, ListCard, ListRow } from "@/components/ui/data";
 import { StatusBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/feedback";
+import { Pagination } from "@/components/ui/pagination";
 import { Field, Input, SearchInput } from "@/components/ui/field";
 import { Sheet } from "@/components/ui/sheet";
 import { SetupLinkSheet, type SetupLinkInfo } from "@/components/setup-link-sheet";
@@ -16,6 +17,8 @@ import { formatRelative } from "@/lib/format";
 import { ROLE_LABEL, type Role } from "@/lib/roles";
 import { useMutation } from "@/lib/use-mutation";
 import { APP_NAME } from "@/lib/brand";
+
+const PAGE_SIZE = 15;
 
 export type PersonItem = {
   id: string;
@@ -42,6 +45,7 @@ export function PeopleList({
   academyName: string;
 }) {
   const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
   const [link, setLink] = useState<SetupLinkInfo | null>(null);
   const label = ROLE_LABEL[role].toLowerCase();
@@ -53,11 +57,18 @@ export function PeopleList({
   }, [people, q]);
   const active = filtered.filter((p) => p.active);
   const inactive = filtered.filter((p) => !p.active);
+  const ordered = [...active, ...inactive];
+  const pages = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const shown = ordered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
 
   return (
     <>
       <div className="mb-4 flex gap-2">
-        <SearchInput className="flex-1" placeholder={`Search ${label}s by name or phone`} value={q} onChange={(e) => setQ(e.target.value)} />
+        <SearchInput className="flex-1" placeholder={`Search ${label}s by name or phone`} value={q} onChange={(e) => {
+            setQ(e.target.value);
+            setPage(1);
+          }} />
         {canAdd && (
           <Button onClick={() => setAdding(true)} className="shrink-0" aria-label={`Add ${label}`}>
             <UserPlus aria-hidden />
@@ -81,7 +92,7 @@ export function PeopleList({
             {active.length} active{inactive.length ? ` · ${inactive.length} deactivated` : ""}
           </p>
           <ListCard>
-            {[...active, ...inactive].map((p) => (
+            {shown.map((p) => (
               <ListRow
                 key={p.id}
                 href={hrefBase ? `${hrefBase}/${p.id}` : undefined}
@@ -93,6 +104,15 @@ export function PeopleList({
               />
             ))}
           </ListCard>
+          <Pagination
+            page={current}
+            pageSize={PAGE_SIZE}
+            total={ordered.length}
+            onPage={(n) => {
+              setPage(n);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
         </div>
       )}
 
