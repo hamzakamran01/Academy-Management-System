@@ -11,7 +11,7 @@ import { fmtMark, gradeFor, percentage } from "@/lib/grades";
 import { requireCtx } from "@/server/auth/session";
 import { ApiError } from "@/server/http";
 import { getSettings } from "@/server/modules/academy";
-import { getMarksSheet, TYPE_LABEL } from "@/server/modules/results";
+import { EDIT_WINDOW_MINUTES, getMarksSheet, TYPE_LABEL } from "@/server/modules/results";
 import { MarksEntry } from "./marks-entry";
 import { DeleteDraftButton, RequestCorrectionButton, UnlockButton } from "./result-actions";
 
@@ -61,9 +61,13 @@ export default async function TestPage({ params }: { params: Promise<{ id: strin
 
       {t.can.edit ? (
         <MarksEntry
+          key={t.editableUntil ? "live" : "draft"}
           testId={t.id}
           total={t.totalMarks}
           passPercent={t.passPercent}
+          gradeScale={settings.gradeScale}
+          editableUntil={t.editableUntil ? t.editableUntil.toISOString() : null}
+          editWindowMinutes={EDIT_WINDOW_MINUTES}
           rows={t.rows.map((r) => ({ studentId: r.studentId, name: r.name, rollNo: r.rollNo, value: r.value, isAbsent: r.isAbsent }))}
         />
       ) : (

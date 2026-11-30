@@ -93,6 +93,8 @@ export const classSubjects = pgTable(
     id: id(),
     classId: uuid("class_id").notNull().references(() => classes.id),
     subjectId: uuid("subject_id").notNull().references(() => subjects.id),
+    /** Elective (e.g. Biology / Computer): each student takes one of the class's optional subjects. */
+    isOptional: boolean("is_optional").notNull().default(false),
     archivedAt: ts("archived_at"),
     ...timestamps(),
   },

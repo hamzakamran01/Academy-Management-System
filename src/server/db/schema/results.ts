@@ -31,6 +31,8 @@ export const assessments = pgTable(
     status: assessmentStatusEnum("status").notNull().default("draft"),
     publishedAt: ts("published_at"),
     publishedBy: uuid("published_by").references(() => users.id),
+    /** Marks stay editable without an unlock until this moment (set on each publish). */
+    editableUntil: ts("editable_until"),
     unlockReason: text("unlock_reason"),
     correctedAt: ts("corrected_at"),
     correctionRequestedAt: ts("correction_requested_at"),

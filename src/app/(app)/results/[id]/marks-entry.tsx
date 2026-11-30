@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, CloudOff, Loader2, Send, UserX } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, CloudOff, Loader2, PencilLine, Send, Timer, UserX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -10,7 +10,8 @@ import { Notice } from "@/components/ui/feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { api, ApiClientError, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { classStats, fmtMark, markProblem } from "@/lib/grades";
+import { classStats, fmtMark, gradeFor, markProblem, percentage } from "@/lib/grades";
+import type { GradeRow } from "@/lib/settings";
 
 export type EntryRow = { studentId: string; name: string; rollNo: string; value: number | null; isAbsent: boolean };
 type Cell = { text: string; absent: boolean };
@@ -21,9 +22,34 @@ const draftKey = (id: string) => `campusly:marks:${id}`;
 /**
  * PRD §5.1 "Marks in front of names". Draft is autosaved to the server
  * (debounced) and mirrored to localStorage so nothing is lost offline (UX-06).
+ *
+ * Two modes:
+ * - draft: type marks → Review (full list check) → Publish.
+ * - live (`editableUntil` set): published, but still fixable for a short
+ *   window; every save updates the published result everywhere at once.
  */
-export function MarksEntry({ testId, total, rows, passPercent }: { testId: string; total: number; rows: EntryRow[]; passPercent: number }) {
+export function MarksEntry({
+  testId,
+  total,
+  rows,
+  passPercent,
+  gradeScale,
+  editableUntil = null,
+  editWindowMinutes,
+}: {
+  testId: string;
+  total: number;
+  rows: EntryRow[];
+  passPercent: number;
+  gradeScale: GradeRow[];
+  editableUntil?: string | null;
+  editWindowMinutes: number;
+}) {
   const router = useRouter();
+  const live = editableUntil != null;
+  const left = useCountdown(editableUntil);
+  const footerRef = useRef<HTMLDivElement>(null);
+  const [footerH, setFooterH] = useState(96);
   const [cells, setCells] = useState<Record<string, Cell>>(() => {
     const init: Record<string, Cell> = {};
     for (const r of rows) init[r.studentId] = { text: r.isAbsent ? "" : r.value != null ? fmtMark(r.value) : "", absent: r.isAbsent };
@@ -77,7 +103,8 @@ export function MarksEntry({ testId, total, rows, passPercent }: { testId: strin
     if (!ids.length) return;
     const entries = ids
       .map((id) => parsed.find((p) => p.studentId === id)!)
-      .filter((p) => p && !p.problem)
+      // Live results always keep a mark or Absent: a cleared box is simply not sent.
+      .filter((p) => p && !p.problem && !(live && p.empty))
       .map((p) => ({ studentId: p.studentId, value: p.isAbsent ? null : p.value, absent: p.isAbsent }));
     ids.forEach((id) => dirty.current.delete(id));
     if (!entries.length) return;
@@ -92,7 +119,7 @@ export function MarksEntry({ testId, total, rows, passPercent }: { testId: strin
       setState(err instanceof ApiClientError && err.code === "OFFLINE" ? "offline" : "error");
       if (!(err instanceof ApiClientError && err.code === "OFFLINE")) toast.error(errorMessage(err));
     }
-  }, [parsed, testId]);
+  }, [parsed, testId, live]);
 
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -105,6 +132,44 @@ export function MarksEntry({ testId, total, rows, passPercent }: { testId: strin
     window.addEventListener("online", online);
     return () => window.removeEventListener("online", online);
   }, []);
+
+  // Window over: save what's pending, then show the locked result.
+  const expired = live && left <= 0;
+  useEffect(() => {
+    if (!expired) return;
+    void (async () => {
+      if (timer.current) clearTimeout(timer.current);
+      await flushRef.current();
+      toast("Edit time is over — results are now locked");
+      router.refresh();
+    })();
+  }, [expired, router]);
+
+  // Keep the spacer exactly as tall as the pinned footer so the last row is never covered.
+  useEffect(() => {
+    const el = footerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setFooterH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  function focusStudent(id: string) {
+    setConfirm(false);
+    setTimeout(() => {
+      const el = inputs.current.get(id);
+      el?.scrollIntoView({ block: "center", behavior: "smooth" });
+      el?.focus({ preventScroll: true });
+    }, 250);
+  }
+
+  async function done() {
+    if (timer.current) clearTimeout(timer.current);
+    await flush();
+    if (dirty.current.size) return; // still unsaved — stay so nothing is lost
+    toast.success("Changes saved");
+    router.push("/results");
+  }
 
   function update(id: string, next: Cell) {
     setCells((c) => {
@@ -137,10 +202,16 @@ export function MarksEntry({ testId, total, rows, passPercent }: { testId: strin
     setPublishing(true);
     if (timer.current) clearTimeout(timer.current);
     await flush();
+    if (dirty.current.size) {
+      // Never publish over marks that only exist on this phone.
+      toast.error("Some marks aren't saved yet — check your connection and try again");
+      setPublishing(false);
+      return;
+    }
     try {
       const r = await api<{ notified: number }>(`/assessments/${testId}/publish`, { body: {} });
       localStorage.removeItem(draftKey(testId));
-      celebrate({ title: "Results published", subtitle: `${r.notified} parent${r.notified === 1 ? "" : "s"} notified`, mood: "proud" });
+      celebrate({ title: "Results published", subtitle: `${r.notified} parent${r.notified === 1 ? "" : "s"} notified · you can fix marks for ${editWindowMinutes} min`, mood: "proud" });
       setConfirm(false);
       router.refresh();
     } catch (err) {
@@ -155,18 +226,29 @@ export function MarksEntry({ testId, total, rows, passPercent }: { testId: strin
 
   return (
     <>
-      <ol className="mb-3 flex items-center gap-2 text-[13px] font-medium" aria-label="Steps">
-        <li className={cn("flex items-center gap-1.5", entered < rows.length ? "text-fg" : "text-success-fg")}>
-          <span className={cn("flex size-5 items-center justify-center rounded-full text-[11px] font-bold", entered < rows.length ? "bg-primary text-primary-fg" : "bg-success text-white")}>1</span>
-          Type marks
-        </li>
-        <span className="h-px w-6 bg-border-strong" aria-hidden />
-        <li className="flex items-center gap-1.5 text-muted">
-          <span className="flex size-5 items-center justify-center rounded-full bg-surface-3 text-[11px] font-bold">2</span>
-          Tap Publish
-        </li>
-        <span className="ms-auto text-xs font-normal text-subtle max-sm:hidden">Tip: press A for absent</span>
-      </ol>
+      {live ? (
+        <Notice tone="info" icon={Timer} className="mb-3" title={`Published · you can still fix marks for ${fmtLeft(left)}`}>
+          Changes save on their own and update the result for parents and reports straight away. After that, the office can unlock it.
+        </Notice>
+      ) : (
+        <ol className="mb-3 flex items-center gap-2 text-[13px] font-medium" aria-label="Steps">
+          <li className={cn("flex items-center gap-1.5", entered < rows.length ? "text-fg" : "text-success-fg")}>
+            <span className={cn("flex size-5 items-center justify-center rounded-full text-[11px] font-bold", entered < rows.length ? "bg-primary text-primary-fg" : "bg-success text-white")}>1</span>
+            Type marks
+          </li>
+          <span className="h-px w-4 bg-border-strong sm:w-6" aria-hidden />
+          <li className="flex items-center gap-1.5 text-muted">
+            <span className="flex size-5 items-center justify-center rounded-full bg-surface-3 text-[11px] font-bold">2</span>
+            Review
+          </li>
+          <span className="h-px w-4 bg-border-strong sm:w-6" aria-hidden />
+          <li className="flex items-center gap-1.5 text-muted">
+            <span className="flex size-5 items-center justify-center rounded-full bg-surface-3 text-[11px] font-bold">3</span>
+            Publish
+          </li>
+          <span className="ms-auto text-xs font-normal text-subtle max-sm:hidden">Tip: press A for absent</span>
+        </ol>
+      )}
       <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         {parsed.map((p, i) => (
           <li
@@ -235,8 +317,11 @@ export function MarksEntry({ testId, total, rows, passPercent }: { testId: strin
         ))}
       </ul>
 
-      {/* Sticky footer: progress, live average, actions */}
-      <div className="fixed inset-x-0 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom))] z-30 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur-xl lg:sticky lg:bottom-4 lg:mt-4 lg:rounded-xl lg:border lg:shadow-raised">
+      {/* Pinned footer: progress, live average, actions */}
+      <div
+        ref={footerRef}
+        className="fixed inset-x-0 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom))] z-30 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur-xl lg:sticky lg:bottom-4 lg:mt-4 lg:rounded-xl lg:border lg:shadow-raised"
+      >
         <div className="mx-auto flex max-w-3xl items-center gap-3">
           <div className="min-w-0 flex-1 text-[13px]">
             <p className="font-semibold">
@@ -245,43 +330,111 @@ export function MarksEntry({ testId, total, rows, passPercent }: { testId: strin
             </p>
             <SaveIndicator state={state} problems={problems} />
           </div>
-          <Button onClick={() => setConfirm(true)} disabled={publishing || rows.length === 0}>
-            <Send aria-hidden /> Publish
-          </Button>
+          {live ? (
+            <Button onClick={done}>
+              <CheckCircle2 aria-hidden /> Done
+            </Button>
+          ) : (
+            <Button onClick={() => setConfirm(true)} disabled={publishing || rows.length === 0}>
+              <ClipboardCheck aria-hidden /> Review
+            </Button>
+          )}
         </div>
       </div>
-      <div className="h-20 lg:hidden" aria-hidden />
+      <div className="lg:hidden" style={{ height: footerH + 16 }} aria-hidden />
 
-      <Sheet
-        open={confirm}
-        onOpenChange={setConfirm}
-        size="sm"
-        title="Publish results?"
-        description="Parents are notified right away. After publishing, only the office can unlock marks for corrections."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirm(false)}>Keep editing</Button>
-            <Button loading={publishing} disabled={problems > 0} onClick={publish}>Publish</Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          {problems > 0 ? (
-            <Notice tone="danger">{problems} mark{problems === 1 ? " is" : "s are"} above the total — fix {problems === 1 ? "it" : "them"} first.</Notice>
-          ) : blanks > 0 ? (
-            <Notice tone="warning">
-              {blanks} student{blanks === 1 ? " has" : "s have"} no marks — they will be marked <b>Absent</b>.
-            </Notice>
-          ) : null}
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <Mini label="Average" value={stats.average != null ? fmtMark(stats.average) : "—"} />
-            <Mini label="Highest" value={stats.highest != null ? fmtMark(stats.highest) : "—"} />
-            <Mini label="Absent" value={String(stats.absent + blanks)} />
+      {!live && (
+        <Sheet
+          open={confirm}
+          onOpenChange={setConfirm}
+          size="lg"
+          title="Review before publishing"
+          description={`Check every mark. Parents are notified when you publish, and you can still fix mistakes for ${editWindowMinutes} minutes after.`}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirm(false)}>
+                <PencilLine aria-hidden /> Keep editing
+              </Button>
+              <Button loading={publishing} disabled={problems > 0} onClick={publish}>
+                <Send aria-hidden /> Publish
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-3">
+            {problems > 0 ? (
+              <Notice tone="danger">{problems} mark{problems === 1 ? " is" : "s are"} above the total or invalid — tap {problems === 1 ? "it" : "one"} to fix.</Notice>
+            ) : blanks > 0 ? (
+              <Notice tone="warning">
+                {blanks} student{blanks === 1 ? " has" : "s have"} no marks — they will be marked <b>Absent</b>. Tap a name to enter marks.
+              </Notice>
+            ) : null}
+            <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+              <Mini label="Average" value={stats.average != null ? fmtMark(stats.average) : "—"} />
+              <Mini label="Highest" value={stats.highest != null ? fmtMark(stats.highest) : "—"} />
+              <Mini label="Passed" value={`${stats.passed}/${stats.appeared}`} />
+              <Mini label="Absent" value={String(stats.absent + blanks)} />
+            </div>
+            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border" aria-label="Marks to publish">
+              {parsed.map((p) => {
+                const pct = !p.isAbsent && p.value != null ? percentage(p.value, total) : null;
+                const fail = pct != null && pct < passPercent;
+                return (
+                  <li key={p.studentId}>
+                    <button
+                      type="button"
+                      onClick={() => focusStudent(p.studentId)}
+                      className={cn("flex w-full items-center gap-3 px-3 py-2.5 text-start hover:bg-surface-2", p.problem && "bg-danger-soft/50", p.empty && "bg-warning-soft/50")}
+                      aria-label={`Edit marks for ${p.name}`}
+                    >
+                      <span className="tabular w-7 shrink-0 text-center text-sm font-semibold text-muted">{p.rollNo}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
+                      {p.problem ? (
+                        <span className="text-xs font-semibold text-danger-fg">{p.problem}</span>
+                      ) : p.isAbsent ? (
+                        <span className="rounded-md bg-neutral-soft px-2 py-0.5 text-xs font-semibold text-neutral-fg">Absent</span>
+                      ) : p.empty ? (
+                        <span className="rounded-md bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning-fg">No marks → Absent</span>
+                      ) : (
+                        <>
+                          <span className={cn("tabular text-xs", fail ? "font-semibold text-danger-fg" : "text-muted")}>
+                            {pct}% · {gradeFor(pct!, gradeScale)}
+                          </span>
+                          <span className="tabular w-14 text-end font-semibold">
+                            {fmtMark(p.value!)}
+                            <span className="text-xs font-normal text-muted">/{fmtMark(total)}</span>
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
-        </div>
-      </Sheet>
+        </Sheet>
+      )}
     </>
   );
+}
+
+/** Seconds left until `until` (ISO), ticking every second; Infinity when there is no deadline. */
+function useCountdown(until: string | null) {
+  const end = until ? new Date(until).getTime() : null;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (end == null) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [end]);
+  return end == null ? Infinity : Math.max(0, Math.floor((end - now) / 1000));
+}
+
+function fmtLeft(sec: number) {
+  if (!Number.isFinite(sec)) return "";
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, "0")} min`;
 }
 
 function Mini({ label, value }: { label: string; value: string }) {

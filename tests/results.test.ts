@@ -1,11 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
-import { activityLog, classSubjects, classSubjectTeachers, notifications, parentLinks, subjects } from "@/server/db/schema";
+import { activityLog, assessments, classSubjects, classSubjectTeachers, notifications, parentLinks, subjects } from "@/server/db/schema";
 import { todayPkt } from "@/lib/dates";
 import type { Ctx } from "@/server/auth/session";
 import {
   createAssessment,
+  EDIT_WINDOW_MINUTES,
   getMarksSheet,
   publishAssessment,
   saveMarks,
@@ -57,12 +58,39 @@ describe("results", () => {
     ]);
     const res = await publishAssessment(teacher, testId);
     expect(res.notified).toBe(1);
-    await expect(saveMarks(teacher, testId, [{ studentId: ids[0]!, value: 19, absent: false }])).rejects.toMatchObject({ status: 409 });
     const sheet = await getMarksSheet(teacher, testId);
     expect(sheet.stats).toMatchObject({ average: 17.8, highest: 18, lowest: 17.5, appeared: 2, absent: 1 });
+    expect(sheet.can).toMatchObject({ edit: true, publish: false, requestCorrection: false });
+    expect(sheet.editableUntil!.getTime() - Date.now()).toBeGreaterThan((EDIT_WINDOW_MINUTES - 1) * 60_000);
     const [n] = await db.select().from(notifications).where(eq(notifications.userId, parent.userId));
     expect(n!.body).toContain("18/25");
     expect(n!.pushText).not.toMatch(/\d+\/25/); // no marks on the lock screen (BR-NOT-02)
+  });
+
+  it("allows fixing marks for a short time after publishing, everywhere at once", async () => {
+    await saveMarks(teacher, testId, [{ studentId: ids[0]!, value: 19, absent: false }]);
+    const view = await studentResults(parent, ids[0]!);
+    expect(view.items[0]).toMatchObject({ value: 19, corrected: false });
+    const notes = await db.select().from(notifications).where(eq(notifications.userId, parent.userId));
+    expect(notes).toHaveLength(1); // no second alert, but the first one now says 19
+    expect(notes[0]!.body).toContain("19/25");
+    const [log] = await db.select().from(activityLog).where(and(eq(activityLog.entityId, testId), eq(activityLog.action, "mark.edit")));
+    expect(log!.before).toMatchObject({ value: 18 });
+    expect(log!.after).toMatchObject({ value: 19 });
+    // A cleared box can never leave a published student without a result.
+    await saveMarks(teacher, testId, [{ studentId: ids[1]!, value: null, absent: false }]);
+    expect((await getMarksSheet(teacher, testId)).rows.find((r) => r.studentId === ids[1])).toMatchObject({ isAbsent: true });
+    await saveMarks(teacher, testId, [
+      { studentId: ids[0]!, value: 18, absent: false },
+      { studentId: ids[1]!, value: 17.5, absent: false },
+    ]);
+
+    // Window over → locked; the teacher asks the office instead.
+    await db.update(assessments).set({ editableUntil: new Date(Date.now() - 1000) }).where(eq(assessments.id, testId));
+    await expect(saveMarks(teacher, testId, [{ studentId: ids[0]!, value: 19, absent: false }])).rejects.toMatchObject({ status: 409 });
+    const locked = await getMarksSheet(teacher, testId);
+    expect(locked.can).toMatchObject({ edit: false, requestCorrection: true });
+    expect(locked.editableUntil).toBeNull();
   });
 
   it("unlock → correct 18 → 21 → republish shows Corrected and logs old/new (SRS 11.2 #8)", async () => {
