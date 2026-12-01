@@ -9,6 +9,8 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Avatar, ProgressBar, StatTile } from "@/components/ui/data";
 import { EmptyState, Notice } from "@/components/ui/feedback";
+import { Hero } from "@/components/ui/hero";
+import { ScoreRing } from "@/components/ui/score";
 import { monthStart, todayPkt } from "@/lib/dates";
 import { formatMoney, formatMoneyCompact, formatMonth, formatPercent, formatTime } from "@/lib/format";
 import { requireCtx } from "@/server/auth/session";
@@ -65,29 +67,23 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       ) : (
         <>
           {/* Hero: recovery */}
-          <Card className="mb-4 overflow-hidden">
-            <CardBody className="pt-5">
-              <div className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium text-muted">Recovered in {formatMonth(month)}</p>
-                  <p className="tabular mt-1 text-4xl font-bold tracking-tight">{formatMoney(f.recovered)}</p>
-                  <p className="mt-1 text-sm text-muted">
-                    of <span className="tabular font-semibold text-fg">{formatMoney(f.expected)}</span> expected
-                  </p>
-                </div>
-                <div className="text-end">
-                  <p className="tabular text-3xl font-bold text-primary">{formatPercent(f.recoveryPct)}</p>
-                  <p className="text-sm text-muted">recovery</p>
-                </div>
+          <Hero tone="fees" className="mb-4" aria-label={`Recovered in ${formatMonth(month)}`}>
+            <div className="flex items-center gap-4">
+              <ScoreRing pct={pct} size={80} stroke={7} onHero label={formatPercent(f.recoveryPct, 0)} />
+              <div className="min-w-0 flex-1">
+                <p className="text-hero-muted text-xs font-medium">Recovered · {formatMonth(month, true)}</p>
+                <p className="tabular mt-0.5 text-[26px] font-bold leading-8 tracking-tight @[420px]:text-4xl @[420px]:leading-10">{formatMoney(f.recovered)}</p>
+                <p className="text-hero-muted text-[13px]">
+                  of <span className="tabular font-semibold text-white">{formatMoney(f.expected)}</span> expected
+                </p>
               </div>
-              <ProgressBar className="mt-4" value={pct} tone={pct >= 85 ? "success" : pct >= 60 ? "primary" : "warning"} label="Recovery" />
-              <div className="mt-3 flex flex-wrap gap-2 text-[13px]">
-                <Badge tone="success">{f.counts.paid} paid</Badge>
-                <Badge tone="warning">{f.counts.unpaid} unpaid</Badge>
-                {f.counts.waived > 0 && <Badge>{f.counts.waived} waived ({formatMoney(f.waivedAmount)})</Badge>}
-              </div>
-            </CardBody>
-          </Card>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2 text-[13px]">
+              <span className="glass inline-flex h-7 items-center rounded-full px-3 font-semibold">{f.counts.paid} paid</span>
+              <span className="glass inline-flex h-7 items-center rounded-full px-3 font-semibold">{f.counts.unpaid} unpaid</span>
+              {f.counts.waived > 0 && <span className="glass inline-flex h-7 items-center rounded-full px-3 font-semibold">{f.counts.waived} waived ({formatMoney(f.waivedAmount)})</span>}
+            </div>
+          </Hero>
 
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatTile label="Expected" value={formatMoneyCompact(f.expected)} sub="Excl. waived" icon={CircleDollarSign} tone="info" />

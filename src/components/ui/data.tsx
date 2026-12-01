@@ -34,7 +34,7 @@ export function StatTile({
     <>
       <div className="flex items-start gap-2.5">
         {/* min-w-0 lets the label wrap instead of running under the icon */}
-        <p className="min-w-0 flex-1 text-[13px] font-medium leading-[18px] text-muted [overflow-wrap:anywhere]">{label}</p>
+        <p className="min-w-0 flex-1 text-[13px] font-medium leading-[18px] text-muted [overflow-wrap:break-word]">{label}</p>
         {Icon && (
           <span className={cn("-me-1 -mt-1 flex size-8 shrink-0 items-center justify-center rounded-lg", iconTone)}>
             <Icon className="size-[18px]" aria-hidden />

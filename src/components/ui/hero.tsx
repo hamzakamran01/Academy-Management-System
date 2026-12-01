@@ -45,12 +45,12 @@ export function HeroStat({
     <div
       className={cn(
         "grid h-full content-start gap-x-3 [grid-template-areas:'l'_'v'_'s']",
-        "@[260px]:grid-cols-[minmax(0,1fr)_auto] @[260px]:content-center @[260px]:items-center @[260px]:[grid-template-areas:'l_v'_'s_v']",
-        href && "pe-4 @[260px]:pe-6",
+        "@[230px]:grid-cols-[minmax(0,1fr)_auto] @[230px]:content-center @[230px]:items-center @[230px]:[grid-template-areas:'l_v'_'s_v']",
+        href && "pe-4 @[230px]:pe-6",
       )}
     >
       <p className="text-hero-muted text-xs font-medium leading-4 [grid-area:l]">{label}</p>
-      <p className="tabular mt-1 text-lg font-bold leading-6 tracking-tight [grid-area:v] [overflow-wrap:break-word] @[140px]:text-xl @[260px]:mt-0 @[260px]:text-end @[260px]:text-2xl">
+      <p className="tabular mt-1 text-lg font-bold leading-6 tracking-tight [grid-area:v] [overflow-wrap:break-word] @[140px]:text-xl @[230px]:mt-0 @[230px]:text-end @[230px]:text-2xl">
         {value}
       </p>
       {sub && <p className="text-hero-muted mt-0.5 text-xs leading-4 [grid-area:s]">{sub}</p>}
@@ -59,7 +59,7 @@ export function HeroStat({
   const cls = cn("glass @container relative block min-w-0 rounded-2xl px-3 py-2.5 sm:px-3.5 sm:py-3", className);
   const chevron = href && (
     <ChevronRight
-      className="absolute end-2 top-2.5 size-3.5 opacity-70 transition-transform group-hover:translate-x-0.5 @[260px]:end-3 @[260px]:top-1/2 @[260px]:size-4 @[260px]:-translate-y-1/2"
+      className="absolute end-2 top-2.5 size-3.5 opacity-70 transition-transform group-hover:translate-x-0.5 @[230px]:end-3 @[230px]:top-1/2 @[230px]:size-4 @[230px]:-translate-y-1/2"
       aria-hidden
     />
   );

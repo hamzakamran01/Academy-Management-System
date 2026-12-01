@@ -22,7 +22,7 @@ export function OwnerHome({ d }: { d: D }) {
         <Link href="/finance" className="group flex items-center gap-4 rounded-2xl" aria-label="Open finance summary">
           <ScoreRing pct={pct} size={80} stroke={7} onHero label={formatPercent(f.recoveryPct, 0)} />
           <div className="min-w-0 flex-1">
-            <p className="text-hero-muted text-xs font-medium">Fees recovered · {formatMonth(d.month, true)}</p>
+            <p className="text-hero-muted text-xs font-medium">Recovered · {formatMonth(d.month, true)}</p>
             <p className="tabular mt-0.5 text-[26px] font-bold leading-8 tracking-tight [overflow-wrap:break-word] @[420px]:text-4xl @[420px]:leading-10">{formatMoney(f.recovered)}</p>
             <p className="text-hero-muted text-[13px]">
               of <span className="tabular font-semibold text-white">{formatMoney(f.expected)}</span> expected

@@ -20,7 +20,7 @@ export default async function AnnouncementsPage({ searchParams }: { searchParams
   const [items, classes] = await Promise.all([listAnnouncements(ctx, 300), canPost ? listClasses(ctx) : Promise.resolve([])]);
   const pg = paginate(items, pageParam(sp.page), PAGE.list);
   return (
-    <>
+    <div data-tone="notice">
       <PageHeader
         title="Announcements"
         subtitle={canPost ? "Post to parents, teachers or specific classes" : "News from your academy"}
@@ -35,6 +35,6 @@ export default async function AnnouncementsPage({ searchParams }: { searchParams
           <Pagination page={pg.page} pageSize={PAGE.list} total={pg.total} href={pageHref("/announcements", {})} />
         </>
       )}
-    </>
+    </div>
   );
 }

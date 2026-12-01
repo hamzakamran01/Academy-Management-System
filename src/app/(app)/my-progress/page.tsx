@@ -31,10 +31,10 @@ export default async function MyLogsPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader title="My logs" subtitle="What you've taught, day by day" back="/home" />
-      <Hero className="mb-6">
+      <Hero className="mb-6" tone="class">
         <div className="grid grid-cols-2 gap-2">
-          <HeroStat label="Streak" value={<span className="inline-flex items-center gap-1"><Flame className="size-5 text-amber-300" aria-hidden />{today.streak} day{today.streak === 1 ? "" : "s"}</span>} />
-          <HeroStat label="Last 10 working days" value={`${mine?.pct ?? 0}%`} sub="classes logged" />
+          <HeroStat label="Logging streak" value={<span className="inline-flex items-center gap-1"><Flame className="size-5 text-amber-300" aria-hidden />{today.streak} day{today.streak === 1 ? "" : "s"}</span>} />
+          <HeroStat label="Logged" value={`${mine?.pct ?? 0}%`} sub="last 10 working days" />
         </div>
         {mine && (
           <div className="glass mt-2 rounded-2xl px-3.5 py-3">

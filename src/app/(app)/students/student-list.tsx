@@ -73,8 +73,8 @@ export function StudentList({
               )}
               {!moveMode && <Avatar name={r.name} />}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-medium">{r.name}</p>
-                <p className="truncate text-[13px] text-muted">
+                <p className="text-[15px] font-medium leading-5">{r.name}</p>
+                <p className="mt-0.5 text-[13px] leading-[18px] text-muted">
                   {!r.className ? `No class · ${r.registrationNo}` : showClass ? `${r.className} · Roll ${r.rollNo}` : `Roll ${r.rollNo} · ${r.registrationNo}`}
                 </p>
               </div>

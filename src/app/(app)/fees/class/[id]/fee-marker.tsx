@@ -133,7 +133,7 @@ export function FeeMarker({
               <span className="tabular w-6 shrink-0 text-center text-sm font-semibold text-muted">{r.rollNo ?? "–"}</span>
               <div className="min-w-0 flex-1">
                 <Link href={`/students/${r.studentId}?tab=fees`} className="line-clamp-2 text-[15px] font-medium leading-5 hover:text-primary hover:underline">{r.name}</Link>
-                <p className="mt-0.5 truncate text-xs text-muted">
+                <p className="mt-0.5 text-xs leading-4 text-muted">
                   {showAmounts && r.amount !== undefined && <span className="tabular font-medium text-fg/80">{formatMoney(r.amount)} · </span>}
                   {r.status === "paid" && r.markedAt
                     ? `Paid ${formatRelative(r.markedAt)}${r.markedByName ? ` · ${r.markedByName}` : ""}`
@@ -202,11 +202,11 @@ function PaidToggle({ paid, disabled, onChange, name }: { paid: boolean; disable
       disabled={disabled}
       onClick={() => onChange(!paid)}
       className={cn(
-        "inline-flex h-12 w-[104px] shrink-0 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60",
+        "inline-flex h-12 w-[88px] shrink-0 items-center justify-center gap-1.5 rounded-xl text-[13px] font-semibold transition-all min-[400px]:w-[104px] min-[400px]:text-sm active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60",
         paid ? "bg-success text-white shadow-xs" : "border-2 border-warning/70 bg-warning-soft text-warning-fg",
       )}
     >
-      {paid ? <Check className="size-[18px]" strokeWidth={2.6} aria-hidden /> : <ReceiptText className="size-4" aria-hidden />}
+      {paid ? <Check className="size-[18px]" strokeWidth={2.6} aria-hidden /> : <ReceiptText className="size-4 max-[399px]:hidden" aria-hidden />}
       {paid ? "Paid" : "Mark paid"}
     </button>
   );

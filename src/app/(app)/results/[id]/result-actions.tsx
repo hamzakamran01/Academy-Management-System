@@ -55,7 +55,7 @@ export function RequestCorrectionButton({ id, requested }: { id: string; request
   return (
     <>
       <Button variant="secondary" size="sm" onClick={() => setOpen(true)} disabled={requested}>
-        <MessageSquareWarning aria-hidden /> {requested ? "Correction requested" : "Request correction"}
+        <MessageSquareWarning aria-hidden /> {requested ? "Requested" : <><span className="max-sm:hidden">Request </span>correction</>}
       </Button>
       <Sheet
         open={open}

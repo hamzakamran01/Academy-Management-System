@@ -86,14 +86,20 @@ export default async function TestPage({ params }: { params: Promise<{ id: strin
                 return (
                   <li key={r.studentId} className="flex items-center gap-3 px-4 py-3">
                     <span className="tabular w-7 text-center text-sm font-semibold text-muted">{r.rollNo}</span>
-                    <p className="min-w-0 flex-1 truncate font-medium">{r.name}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium leading-5">{r.name}</p>
+                      {!r.isAbsent && r.value != null && (
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                          <span className="tabular">{pct}%</span>
+                          <Badge tone={fail ? "danger" : pct! >= 80 ? "success" : "primary"} className="h-5 px-1.5 text-[11px]">{gradeFor(pct!, settings.gradeScale)}</Badge>
+                        </p>
+                      )}
+                    </div>
                     {r.isAbsent ? (
                       <Badge>Absent</Badge>
                     ) : r.value != null ? (
                       <>
-                        <span className="tabular text-sm text-muted">{pct}%</span>
-                        <Badge tone={fail ? "danger" : pct! >= 80 ? "success" : "primary"}>{gradeFor(pct!, settings.gradeScale)}</Badge>
-                        <span className="tabular w-16 text-end font-semibold">
+                        <span className="tabular w-16 shrink-0 text-end font-semibold">
                           {fmtMark(r.value)}
                           <span className="text-xs font-normal text-muted">/{fmtMark(t.totalMarks)}</span>
                         </span>

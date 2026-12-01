@@ -19,7 +19,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   const pg = paginate(all, pageParam(sp.page), PAGE.feed);
   const items = pg.items;
   return (
-    <>
+    <div data-tone="notice">
       <PageHeader
         title="Notifications"
         actions={
@@ -36,6 +36,6 @@ export default async function NotificationsPage({ searchParams }: { searchParams
           <Pagination page={pg.page} pageSize={PAGE.feed} total={pg.total} href={pageHref("/notifications", {})} />
         </>
       )}
-    </>
+    </div>
   );
 }

@@ -21,6 +21,16 @@ const ICON: Record<string, LucideIcon> = {
   system: Settings,
 };
 
+/** Each kind of update wears its area's colour (see the domain palette). */
+const TONE: Record<string, string> = {
+  result: "results",
+  homework: "homework",
+  fee: "fees",
+  salary: "fees",
+  announcement: "notice",
+  plan: "class",
+};
+
 export function NotificationList({ items }: { items: N[] }) {
   const router = useRouter();
   const [read, setRead] = useState<Set<string>>(new Set(items.filter((i) => i.readAt).map((i) => i.id)));
@@ -62,17 +72,18 @@ export function NotificationList({ items }: { items: N[] }) {
             <h2 className="px-1 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">{g.label}</h2>
             <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-card">
               {g.items.map((n) => {
-                const Icon = ICON[n.type.split(".")[0]!] ?? Bell;
+                const kind = n.type.split(".")[0]!;
+                const Icon = ICON[kind] ?? Bell;
                 const isUnread = !read.has(n.id);
                 return (
                   <li key={n.id}>
-                    <button type="button" onClick={() => open(n)} className={cn("flex w-full items-start gap-3 px-4 py-3.5 text-start hover:bg-surface-2", isUnread && "bg-primary-soft/35")}>
-                      <span className={cn("mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl", isUnread ? "bg-primary text-primary-fg" : "bg-surface-3 text-muted")}>
+                    <button type="button" data-tone={TONE[kind] ?? "brand"} onClick={() => open(n)} className={cn("flex w-full items-start gap-3 px-4 py-3.5 text-start hover:bg-surface-2", isUnread && "bg-primary-soft/30")}>
+                      <span className={cn("mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-tone-soft text-tone-fg", !isUnread && "opacity-70")}>
                         <Icon className="size-5" aria-hidden />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className={cn("block text-[15px] leading-5", isUnread ? "font-semibold" : "font-medium")}>{n.title}</span>
-                        <span className="mt-0.5 line-clamp-2 block text-sm text-muted [overflow-wrap:anywhere]">{n.body}</span>
+                        <span className="mt-0.5 line-clamp-3 block text-sm text-muted [overflow-wrap:break-word]">{n.body}</span>
                         <span className="mt-1 block text-xs text-subtle">{formatRelative(n.createdAt)}</span>
                       </span>
                       {isUnread && <span className="mt-2 size-2.5 shrink-0 rounded-full bg-primary" aria-label="Unread" />}

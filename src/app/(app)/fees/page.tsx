@@ -148,7 +148,7 @@ async function ParentFees({ ctx, studentId, page }: { ctx: Awaited<ReturnType<ty
         {mine.length > 0 &&
           (due > 0 ? (
             <div className="glass flex items-center gap-3 rounded-2xl p-3.5">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/90 text-warning-fg">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/90 text-amber-600">
                 <CircleAlert className="size-6" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
@@ -162,7 +162,7 @@ async function ParentFees({ ctx, studentId, page }: { ctx: Awaited<ReturnType<ty
             </div>
           ) : (
             <div className="glass flex items-center gap-3 rounded-2xl p-3.5">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/90 text-success-fg">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/90 text-emerald-600">
                 <CheckCircle2 className="size-6" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">

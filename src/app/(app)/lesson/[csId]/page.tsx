@@ -77,11 +77,11 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
                     <CircleSlash className="size-3.5" aria-hidden /> No class · {noClassLabel(l.noClassReason)}
                   </p>
                 ) : (
-                  <p className="mt-0.5 whitespace-pre-line text-[15px] leading-6 [overflow-wrap:anywhere]">{l.taught}</p>
+                  <p className="mt-0.5 whitespace-pre-line text-[15px] leading-6 [overflow-wrap:break-word]">{l.taught}</p>
                 )}
                 {l.homework && (
                   <p className="mt-1 inline-flex items-start gap-1.5 text-sm text-success-fg">
-                    <NotebookPen className="mt-0.5 size-3.5 shrink-0" aria-hidden /> <span className="[overflow-wrap:anywhere]">{l.homework}</span>
+                    <NotebookPen className="mt-0.5 size-3.5 shrink-0" aria-hidden /> <span className="[overflow-wrap:break-word]">{l.homework}</span>
                   </p>
                 )}
               </li>
