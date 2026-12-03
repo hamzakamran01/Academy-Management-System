@@ -1,8 +1,8 @@
 "use client";
 
-import { CalendarDays, Check, FilePlus2 } from "lucide-react";
+import { CalendarDays, Check, FilePlus2, Minus, PencilLine, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, SearchInput } from "@/components/ui/field";
 import { Sheet } from "@/components/ui/sheet";
@@ -15,7 +15,22 @@ const TYPES: { v: T; l: string; hint: string }[] = [
   { v: "weekly", l: "Weekly", hint: "Short test" },
   { v: "monthly", l: "Monthly", hint: "End of month" },
 ];
-const QUICK_TOTALS = [10, 20, 25, 50, 100];
+/** Preset totals; anything else goes through "Custom". */
+const PRESETS = [25, 50, 100] as const;
+type TotalChoice = (typeof PRESETS)[number] | "custom";
+/** Sensible starting total per test type (until the teacher picks one). */
+const DEFAULT_TOTAL: Record<T, TotalChoice> = { weekly: 25, monthly: 50 };
+const MAX_TOTAL = 1000;
+
+/** Same rule as the server: positive, at most 1000, whole or half marks. */
+function totalProblem(text: string): string | null {
+  if (!text.trim()) return "Type the total marks";
+  const n = Number(text);
+  if (!Number.isFinite(n) || n <= 0) return "Must be more than 0";
+  if (n > MAX_TOTAL) return `At most ${MAX_TOTAL}`;
+  if (!Number.isInteger(n * 2)) return "Use whole or half marks";
+  return null;
+}
 
 type Option = { id: string; className: string; subjectName: string };
 
@@ -29,7 +44,10 @@ export function CreateTestButton({ options, today, preselect }: { options: Optio
   const [open, setOpen] = useState(!!pre);
   const [cs, setCs] = useState(pre ?? (options.length === 1 ? options[0]!.id : ""));
   const [type, setType] = useState<T>("weekly");
-  const [total, setTotal] = useState("25");
+  const [choice, setChoice] = useState<TotalChoice>(DEFAULT_TOTAL.weekly);
+  const [custom, setCustom] = useState("");
+  const [totalTouched, setTotalTouched] = useState(false);
+  const customRef = useRef<HTMLInputElement>(null);
   const [date, setDate] = useState(today);
   const [title, setTitle] = useState("");
   const [showMore, setShowMore] = useState(false);
@@ -40,8 +58,24 @@ export function CreateTestButton({ options, today, preselect }: { options: Optio
     const q = filter.trim().toLowerCase();
     return q ? options.filter((o) => `${o.subjectName} ${o.className}`.toLowerCase().includes(q)) : options;
   }, [filter, options]);
-  const totalNum = Number(total);
-  const ready = !!cs && totalNum > 0;
+  const customProblem = choice === "custom" ? totalProblem(custom) : null;
+  const totalNum = choice === "custom" ? Number(custom) : choice;
+  const ready = !!cs && !customProblem;
+
+  function pickType(t: T) {
+    setType(t);
+    if (!totalTouched) setChoice(DEFAULT_TOTAL[t]);
+  }
+  function pickTotal(c: TotalChoice) {
+    setChoice(c);
+    setTotalTouched(true);
+    if (c === "custom") setTimeout(() => customRef.current?.focus(), 50);
+  }
+  function stepCustom(d: number) {
+    const cur = Number(custom);
+    const base = Number.isFinite(cur) && cur > 0 ? cur : 0;
+    setCustom(String(Math.min(MAX_TOTAL, Math.max(1, Math.round(base) + d))));
+  }
 
   return (
     <>
@@ -116,7 +150,7 @@ export function CreateTestButton({ options, today, preselect }: { options: Optio
                   type="button"
                   role="radio"
                   aria-checked={type === t.v}
-                  onClick={() => setType(t.v)}
+                  onClick={() => pickType(t.v)}
                   className={cn(
                     "flex h-16 flex-col items-center justify-center rounded-xl border transition-[background-color,border-color,transform] active:scale-[0.97]",
                     type === t.v ? "border-primary bg-primary-soft text-primary-soft-fg" : "border-border bg-surface hover:bg-surface-2",
@@ -132,33 +166,92 @@ export function CreateTestButton({ options, today, preselect }: { options: Optio
           {/* 3 · Total */}
           <section>
             <StepLabel n={3}>Total marks</StepLabel>
-            <div className="flex flex-wrap items-center gap-2">
-              {QUICK_TOTALS.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  aria-pressed={totalNum === n}
-                  onClick={() => setTotal(String(n))}
-                  className={cn(
-                    "tabular inline-flex h-11 min-w-12 items-center justify-center rounded-lg border px-3 text-[15px] font-semibold transition-[background-color,transform] active:scale-95",
-                    totalNum === n ? "border-fg bg-fg text-bg" : "border-border bg-surface hover:bg-surface-2",
-                  )}
-                >
-                  {n}
-                </button>
-              ))}
-              <Input
-                aria-label="Other total"
-                type="number"
-                inputMode="decimal"
-                min={1}
-                step={0.5}
-                placeholder="Other"
-                value={QUICK_TOTALS.includes(totalNum) ? "" : total}
-                onChange={(e) => setTotal(e.target.value)}
-                className="h-11 w-24"
-              />
+            <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Total marks">
+              {PRESETS.map((n) => {
+                const on = choice === n;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => pickTotal(n)}
+                    className={cn(
+                      "flex h-16 flex-col items-center justify-center rounded-xl border transition-[background-color,border-color,transform] active:scale-[0.97]",
+                      on ? "border-primary bg-primary-soft text-primary-soft-fg" : "border-border bg-surface hover:bg-surface-2",
+                    )}
+                  >
+                    <span className="tabular text-lg font-bold leading-6">{n}</span>
+                    <span className="text-xs opacity-75">marks</span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                role="radio"
+                aria-checked={choice === "custom"}
+                onClick={() => pickTotal("custom")}
+                className={cn(
+                  "flex h-16 flex-col items-center justify-center gap-0.5 rounded-xl border transition-[background-color,border-color,transform] active:scale-[0.97]",
+                  choice === "custom" ? "border-primary bg-primary-soft text-primary-soft-fg" : "border-dashed border-border-strong bg-surface hover:bg-surface-2",
+                )}
+              >
+                {choice === "custom" && !customProblem ? (
+                  <span className="tabular text-lg font-bold leading-6">{custom}</span>
+                ) : (
+                  <PencilLine className="size-5" aria-hidden />
+                )}
+                <span className="text-xs font-medium opacity-75">Custom</span>
+              </button>
             </div>
+
+            {choice === "custom" && (
+              <div className="mt-3 rounded-xl bg-surface-2 p-3">
+                <label htmlFor="custom-total" className="mb-2 block text-[13px] font-medium text-muted">
+                  Test is out of
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="One mark less"
+                    onClick={() => stepCustom(-1)}
+                    className="inline-flex size-12 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-[background-color,transform] hover:bg-surface-3 active:scale-95"
+                  >
+                    <Minus className="size-5" aria-hidden />
+                  </button>
+                  <div className="relative min-w-0 flex-1">
+                    <input
+                      id="custom-total"
+                      ref={customRef}
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="e.g. 30"
+                      value={custom}
+                      onChange={(e) => setCustom(e.target.value.replace(/[^0-9.]/g, "").slice(0, 6))}
+                      aria-invalid={!!(custom && customProblem)}
+                      aria-describedby="custom-total-hint"
+                      className={cn(
+                        "tabular h-12 w-full rounded-lg border bg-surface pe-16 ps-3 text-center text-xl font-bold shadow-xs focus:outline-none focus:ring-4",
+                        custom && customProblem ? "border-danger focus:ring-danger/20" : "border-border focus:border-primary focus:ring-ring",
+                      )}
+                    />
+                    <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-sm text-subtle">marks</span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="One mark more"
+                    onClick={() => stepCustom(1)}
+                    className="inline-flex size-12 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-[background-color,transform] hover:bg-surface-3 active:scale-95"
+                  >
+                    <Plus className="size-5" aria-hidden />
+                  </button>
+                </div>
+                <p id="custom-total-hint" className={cn("mt-1.5 text-xs", custom && customProblem ? "font-semibold text-danger-fg" : "text-muted")}>
+                  {custom && customProblem ? customProblem : `Any total up to ${MAX_TOTAL} — half marks like 12.5 are fine.`}
+                </p>
+              </div>
+            )}
             {fields.totalMarks && <p className="mt-1.5 text-sm text-danger-fg">{fields.totalMarks}</p>}
           </section>
 

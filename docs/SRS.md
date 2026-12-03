@@ -177,9 +177,9 @@ Conventions: every table has `id` (UUID v7), `academy_id`, `created_at`, `update
 
 **grade_scale** — `min_percent`, `grade`, `remark?` (ordered rows; stored in academy settings in R1).
 
-**assessments** — `class_subject_id`, `type` (weekly | monthly | midterm | final | other), `title`, `date`, `total_marks` (numeric(5,1) > 0), `chapter_ids` (UUID[]), `status` (draft | published | unlocked), `published_at?`, `published_by?`, `unlock_reason?`, `corrected_at?`, `created_by`, `version`, `exam_group_id?`.
+**assessments** — `class_subject_id`, `type` (weekly | monthly | midterm | final | other), `title`, `date`, `total_marks` (numeric(5,1) > 0), `chapter_ids` (UUID[]), `status` (draft | published | unlocked), `published_at?`, `published_by?`, `unlock_reason?` (legacy), `corrected_at?` (legacy), `created_by`, `version`, `exam_group_id?`.
 
-**marks** — `assessment_id`, `student_id`, `value` (numeric(5,1) null), `is_absent` (bool), `updated_by`. Unique (`assessment_id`, `student_id`). Check: `is_absent` xor `value is not null` for complete entries; `0 ≤ value ≤ total_marks` (enforced in service; total is on parent row).
+**marks** — `assessment_id`, `student_id`, `value` (numeric(5,1) null), `is_absent` (bool), `amended_at?` (set when changed after publishing), `updated_by`. Unique (`assessment_id`, `student_id`). Check: `is_absent` xor `value is not null` for complete entries; `0 ≤ value ≤ total_marks` (enforced in service; total is on parent row).
 
 **books** — `class_subject_id`, `title`, `order`.
 **chapters** — `book_id`, `title`, `order`, `target_date?`.
@@ -276,7 +276,7 @@ For a teacher in the current academic year:
 | Permanently delete student | super_admin, and student has no attendance marks, no marks, no fee rows with status ≠ unpaid |
 | Mark attendance for class C on date D | super_admin, admin; teacher if `class_teacher_id = teacher` of C and D = today (PKT) |
 | Edit attendance for past date | super_admin, admin (reason required) |
-| Create assessment / enter marks / publish | super_admin, admin; teacher if class_subject ∈ teacher_class_subjects and assessment status ∈ {draft, unlocked} |
+| Create assessment / enter marks / publish / edit published marks | super_admin, admin; teacher if class_subject ∈ teacher_class_subjects |
 | Unlock published assessment | super_admin, admin (reason required) |
 | Edit syllabus | super_admin, admin; teacher for own class_subjects only if setting `teacher_can_edit_syllabus` |
 | Create/edit weekly plan, lesson log, homework | teacher for own class_subjects (lesson log edit ≤ 48 h after `date` end); super_admin/admin any time (logged) |
@@ -334,8 +334,8 @@ Business rules are numbered `BR-<module>-nn` and are testable.
 - **BR-RES-01** Marks-entry list = students in the subject (§5.2) whose enrollment in the class covers the assessment date.
 - **BR-RES-02** Value rules: numeric with at most one decimal, step 0.5; 0 ≤ value ≤ total_marks; or absent. Invalid values are rejected per row with an error code; valid rows in the same request are saved (partial save allowed for drafts).
 - **BR-RES-03** Publish requires every listed student to have a value or absent; otherwise `INCOMPLETE_MARKS` with the missing student IDs.
-- **BR-RES-04** On publish: status = published, `published_at` set, `editable_until` = now + 20 min, parents of each listed student get one notification. Until `editable_until` the teacher/admin may still edit marks in place without an unlock (no "Corrected" label, no second notification): each change is logged as `mark.edit` (old → new), a cleared value becomes Absent, and the parent's existing result notification text is rewritten to the new mark. After that, marks are read-only. The in-app notification may show the result ("Physics Weekly Test 5: 21/25"); the push text stays generic per BR-NOT-02 ("New Physics result for Ali — tap to view"). Publishing is idempotent.
-- **BR-RES-05** Unlock: status = unlocked with reason; teacher and admins may edit; republish sets `corrected_at`; parents whose child's value changed get a "corrected" notification; activity log records before/after per changed mark.
+- **BR-RES-04** On publish: status = published, `published_at` set, parents of each listed student get one notification. The in-app notification may show the result ("Physics Weekly Test 5: 21/25"); the push text stays generic per BR-NOT-02 ("New Physics result for Ali — tap to view"). Publishing is idempotent.
+- **BR-RES-05** Published marks stay editable with no time limit and no unlock (subject teacher and admins). The teacher reviews the changed marks and saves them together. Each changed mark: logged as `mark.edit` (old → new), `marks.amended_at` set, and the parents of **that student only** get a `result.updated` notification ("Physics marks updated for Ali"; push text has no marks). While that alert is unread, further changes to the same student and test refresh it instead of adding another. A cleared value becomes Absent. The parent app shows "Marks updated by teacher · <date>" on that result only. Legacy rows with status = unlocked still work: edits are logged as `mark.correct`, republish sets `corrected_at` and sends "corrected" notifications.
 - **BR-RES-06** Percentage = value ÷ total × 100, rounded to 1 decimal. Grade = first grade_scale row (descending `min_percent`) with percentage ≥ `min_percent`. Absent shows "Absent" with no grade.
 - **BR-RES-07** Class statistics exclude absent: average (1 decimal), highest, lowest, passed count (percentage ≥ pass %).
 - **BR-RES-08** Position (if enabled) = standard competition ranking by value descending among non-absent students (ties share a position; next position skips).
@@ -510,7 +510,7 @@ Conventions: cookie session auth; `Content-Type: application/json`; errors as `{
 | Classes | `GET/POST /classes` · `GET/PATCH /classes/{id}` · `POST /classes/{id}/archive` · `GET/POST /classes/{id}/subjects` · `PUT /class-subjects/{id}/teacher` · `GET/POST /subjects` |
 | Students | `GET /students?q=&classId=&status=&feeStatus=&month=` · `POST /students` · `GET/PATCH /students/{id}` · `POST /students/{id}/move` · `POST /students/{id}/remove` · `POST /students/{id}/readmit` · `DELETE /students/{id}` (SA) · `POST /students/import?dryRun=` · `POST /promotions` |
 | Attendance | `GET /classes/{id}/attendance?date=` · `PUT /classes/{id}/attendance?date=` · `GET /students/{id}/attendance?from=&to=` · `GET /attendance/today` (SA, A) · `GET /classes/{id}/attendance/register?month=` |
-| Results | `GET /assessments?classSubjectId=&status=` · `POST /assessments` · `POST /exam-groups` · `GET/PATCH /assessments/{id}` · `PUT /assessments/{id}/marks` · `POST /assessments/{id}/publish` · `POST /assessments/{id}/unlock` · `POST /assessments/{id}/correction-request` · `GET /students/{id}/results` · `GET /classes/{id}/result-sheet?examGroupId=|classSubjectId=` |
+| Results | `GET /assessments?classSubjectId=&status=` · `POST /assessments` · `POST /exam-groups` · `GET/PATCH /assessments/{id}` · `PUT /assessments/{id}/marks` · `POST /assessments/{id}/publish` · `GET /students/{id}/results` · `GET /classes/{id}/result-sheet?examGroupId=|classSubjectId=` |
 | Progress | `GET/PUT /class-subjects/{id}/syllabus` · `POST /class-subjects/{id}/syllabus/copy-to` · `POST /class-subjects/{id}/syllabus/import` · `GET /class-subjects/{id}/progress` · `GET/PUT /weekly-plans?classSubjectId=&week=` · `POST /weekly-plans/{id}/submit` · `POST /weekly-plans/{id}/copy-to` · `POST /weekly-plans/{id}/comments` · `GET/PUT /class-subjects/{id}/lesson-logs?date=` · `GET/POST /homework` · `GET /students/{id}/this-week` · `GET /progress/dashboard` (SA, A) · `GET /teachers/{id}/progress-summary?period=` (SA, A, self) |
 | Fees | `PUT /students/{id}/fee` (SA) · `GET /fees/rows?classId=&month=&status=` (SA, A, T*) · `POST /fees/rows/{id}/paid` · `POST /fees/rows/{id}/unpaid` · `POST /fees/rows/{id}/waive` (SA) · `POST /fees/generate?month=` (SA, A) · `GET /fees/overview?month=` (SA, A — counts) · `GET /fees/unpaid-multiple` (SA, A) · `GET /finance/summary?month=` (SA) · `GET /finance/trend?months=12` (SA) · `GET /students/{id}/fees` (SA, A, P) |
 | Salaries | `GET /salaries?month=` (SA) · `PUT /users/{id}/salary` (SA) · `POST /salaries/rows/{id}/paid` (SA) · `POST /salaries/rows/{id}/pending` (SA) · `GET /me/salary` (self) |
@@ -597,7 +597,7 @@ Jobs use a single-instance lock (pg-boss singleton) so they never run twice conc
 5. **Salary privacy:** Admin → `GET /salaries` 403; Admin `GET /users/{teacherId}` has no salary fields; Teacher A → only own `/me/salary`; Teacher A cannot access Teacher B salary via any endpoint.
 6. **Coverage:** total size 120, completed 66 → 55.0%; expected 70.0% → Behind; plan 6 topics, 4 completed → 66.7%.
 7. **Expected % interpolation:** given chapter targets and holidays, computed expected % matches a hand-calculated sheet to 0.1.
-8. **Results lock:** published marks reject edits (409/403) until unlocked; correction logged with before/after; parent sees "Corrected".
+8. **Published edits:** a published mark can be changed any time by the subject teacher (others 403); the change is logged before/after; only that student's parents get one "marks updated" notification and see "Updated".
 9. **Marks validation:** 27 on total 25 rejected; 17.5 accepted; 17.3 rejected.
 10. **Remove student:** disappears from next-day attendance and next-month fee generation; history intact; parent read-only for 30 days then no access.
 11. **Class archive blocked** with students; allowed after moving them.

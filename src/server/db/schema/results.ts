@@ -31,7 +31,7 @@ export const assessments = pgTable(
     status: assessmentStatusEnum("status").notNull().default("draft"),
     publishedAt: ts("published_at"),
     publishedBy: uuid("published_by").references(() => users.id),
-    /** Marks stay editable without an unlock until this moment (set on each publish). */
+    /** Legacy (pre-0008): the old 20-minute post-publish window. No longer read or written. */
     editableUntil: ts("editable_until"),
     unlockReason: text("unlock_reason"),
     correctedAt: ts("corrected_at"),
@@ -56,6 +56,8 @@ export const marks = pgTable(
     studentId: uuid("student_id").notNull().references(() => students.id, { onDelete: "cascade" }),
     value: numeric("value", { precision: 5, scale: 1, mode: "number" }),
     isAbsent: boolean("is_absent").notNull().default(false),
+    /** Set when this mark changes after the test was published (parents see "Updated"). */
+    amendedAt: ts("amended_at"),
     updatedBy: uuid("updated_by").notNull().references(() => users.id),
     ...timestamps(),
   },

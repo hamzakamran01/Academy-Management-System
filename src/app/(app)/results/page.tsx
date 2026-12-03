@@ -2,7 +2,7 @@ import { ChevronRight, ClipboardList, GraduationCap, Sheet as SheetIcon } from "
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/shell/page-header";
-import { Badge, StatusBadge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
@@ -37,7 +37,6 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
   const [items, settings] = await Promise.all([tab === "draft" ? drafts : listAssessments(ctx, { classId, status: "published" }), getSettings(ctx.academyId)]);
   const passPercent = settings.passPercent;
   const pg = paginate(items, pageParam(sp.page), PAGE.list);
-  const now = Date.now();
   const q = (t: string) => `/results?tab=${t}${classId ? `&classId=${classId}` : ""}`;
   const sheetCs = classId ? options.filter((o) => o.classId === classId) : [];
 
@@ -87,7 +86,6 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
         <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
           {pg.items.map((a) => {
             const band = scoreBand(a.avgPct, passPercent);
-            const live = a.status === "published" && a.editableUntil != null && a.editableUntil.getTime() > now;
             const [day, mon] = formatDate(a.date).split(" ");
             return (
               <li key={a.id}>
@@ -101,12 +99,10 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
                     <p className="mt-0.5 text-xs leading-4 text-muted">
                       {a.subjectName} · {a.title} · out of {fmtMark(a.totalMarks)}
                     </p>
-                    {(a.status !== "published" || live || a.correctionRequestedAt) && (
+                    {a.status !== "published" && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        {a.status !== "published" && <StatusBadge status={a.status} />}
-                        {a.status !== "published" && <span className="tabular text-xs text-muted">{a.entered} entered</span>}
-                        {live && <Badge tone="info">Can still edit</Badge>}
-                        {a.correctionRequestedAt && a.status === "published" && <Badge tone="warning">Correction requested</Badge>}
+                        <StatusBadge status={a.status} />
+                        <span className="tabular text-xs text-muted">{a.entered} entered</span>
                       </div>
                     )}
                   </div>

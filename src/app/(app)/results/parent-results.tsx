@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, GraduationCap, Minus, Trophy } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, GraduationCap, Minus, PencilLine, Trophy } from "lucide-react";
 import Link from "next/link";
 import { ChildHero, HeroStat, HeroStats } from "@/components/parent/child-hero";
 import { PageHeader } from "@/components/shell/page-header";
@@ -9,7 +9,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { bandClasses, GradePill, ScoreBar, ScoreColumns, ScoreRing, scoreBand, VersusBar } from "@/components/ui/score";
 import { Segmented } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
-import { formatDate, formatPercent } from "@/lib/format";
+import { formatDate, formatPercent, toPktDate } from "@/lib/format";
 import { fmtMark } from "@/lib/grades";
 import { PAGE, pageHref, paginate } from "@/lib/paginate";
 import type { Ctx } from "@/server/auth/session";
@@ -259,7 +259,13 @@ function TestList({ tests, pass, page, href, highlight, hideSubject = false }: {
                     </span>
                   </div>
                 )}
-                {t.corrected && <Badge tone="info" className="ms-14 mt-1.5">Corrected</Badge>}
+                {t.updatedAt ? (
+                  <Badge tone="info" className="ms-14 mt-1.5">
+                    <PencilLine aria-hidden /> Marks updated by teacher · {formatDate(toPktDate(t.updatedAt))}
+                  </Badge>
+                ) : (
+                  t.corrected && <Badge tone="info" className="ms-14 mt-1.5">Corrected</Badge>
+                )}
               </li>
             );
           })}

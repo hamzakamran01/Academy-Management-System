@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ClipboardCheck, CloudOff, Loader2, PencilLine, Send, Timer, UserX } from "lucide-react";
+import { ArrowRight, BellRing, CheckCircle2, ClipboardCheck, CloudOff, Loader2, PencilLine, Send, Undo2, UserX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import { classStats, fmtMark, gradeFor, markProblem, percentage } from "@/lib/grades";
 import type { GradeRow } from "@/lib/settings";
 
-export type EntryRow = { studentId: string; name: string; rollNo: string; value: number | null; isAbsent: boolean };
+export type EntryRow = { studentId: string; name: string; rollNo: string; value: number | null; isAbsent: boolean; amended?: boolean };
 type Cell = { text: string; absent: boolean };
 type SaveState = "idle" | "saving" | "saved" | "offline" | "error";
 
@@ -24,9 +24,10 @@ const draftKey = (id: string) => `campusly:marks:${id}`;
  * (debounced) and mirrored to localStorage so nothing is lost offline (UX-06).
  *
  * Two modes:
- * - draft: type marks → Review (full list check) → Publish.
- * - live (`editableUntil` set): published, but still fixable for a short
- *   window; every save updates the published result everywhere at once.
+ * - draft: type marks (autosaved) → Review (full list check) → Publish.
+ * - live (published): marks stay editable for good. Changes are held on this
+ *   device until the teacher reviews and saves them, because each saved change
+ *   notifies that student's parents — autosaving keystrokes would spam them.
  */
 export function MarksEntry({
   testId,
@@ -34,20 +35,19 @@ export function MarksEntry({
   rows,
   passPercent,
   gradeScale,
-  editableUntil = null,
-  editWindowMinutes,
+  live = false,
+  publishedAt = null,
 }: {
   testId: string;
   total: number;
   rows: EntryRow[];
   passPercent: number;
   gradeScale: GradeRow[];
-  editableUntil?: string | null;
-  editWindowMinutes: number;
+  live?: boolean;
+  /** Already formatted for display. */
+  publishedAt?: string | null;
 }) {
   const router = useRouter();
-  const live = editableUntil != null;
-  const left = useCountdown(editableUntil);
   const footerRef = useRef<HTMLDivElement>(null);
   const [footerH, setFooterH] = useState(96);
   const [cells, setCells] = useState<Record<string, Cell>>(() => {
@@ -60,6 +60,8 @@ export function MarksEntry({
   const [publishing, setPublishing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [missing, setMissing] = useState<Set<string>>(new Set());
+  const [reviewChanges, setReviewChanges] = useState(false);
+  const [savingLive, setSavingLive] = useState(false);
   const inputs = useRef<Map<string, HTMLInputElement>>(new Map());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -80,8 +82,9 @@ export function MarksEntry({
     }
     setCells((cur) => ({ ...cur, ...Object.fromEntries(Object.entries(saved!).filter(([k]) => known.has(k))) }));
     if (dirty.current.size) {
-      toast("Restored unsaved marks from this phone");
-      schedule(300);
+      toast(live ? "Restored unsaved changes from this phone — review and save them" : "Restored unsaved marks from this phone");
+      if (live) dirty.current.clear();
+      else schedule(300);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -98,13 +101,28 @@ export function MarksEntry({
   const entered = parsed.filter((p) => !p.empty && !p.problem).length;
   const stats = classStats(parsed.filter((p) => !p.problem), total, passPercent);
 
+  // Live mode: what differs from the published marks (blank boxes keep the old mark).
+  const changes = useMemo(
+    () => (live ? parsed.filter((p, i) => !p.problem && !p.empty && (p.isAbsent !== rows[i]!.isAbsent || (!p.isAbsent && p.value !== rows[i]!.value))) : []),
+    [live, parsed, rows],
+  );
+  const changedIds = useMemo(() => new Set(changes.map((c) => c.studentId)), [changes]);
+  const unsaved = changes.length > 0;
+
+  // Don't lose reviewed-but-unsaved changes to an accidental tab close.
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
   const flush = useCallback(async () => {
     const ids = [...dirty.current];
     if (!ids.length) return;
     const entries = ids
       .map((id) => parsed.find((p) => p.studentId === id)!)
-      // Live results always keep a mark or Absent: a cleared box is simply not sent.
-      .filter((p) => p && !p.problem && !(live && p.empty))
+      .filter((p) => p && !p.problem)
       .map((p) => ({ studentId: p.studentId, value: p.isAbsent ? null : p.value, absent: p.isAbsent }));
     ids.forEach((id) => dirty.current.delete(id));
     if (!entries.length) return;
@@ -119,7 +137,7 @@ export function MarksEntry({
       setState(err instanceof ApiClientError && err.code === "OFFLINE" ? "offline" : "error");
       if (!(err instanceof ApiClientError && err.code === "OFFLINE")) toast.error(errorMessage(err));
     }
-  }, [parsed, testId, live]);
+  }, [parsed, testId]);
 
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -132,18 +150,6 @@ export function MarksEntry({
     window.addEventListener("online", online);
     return () => window.removeEventListener("online", online);
   }, []);
-
-  // Window over: save what's pending, then show the locked result.
-  const expired = live && left <= 0;
-  useEffect(() => {
-    if (!expired) return;
-    void (async () => {
-      if (timer.current) clearTimeout(timer.current);
-      await flushRef.current();
-      toast("Edit time is over — results are now locked");
-      router.refresh();
-    })();
-  }, [expired, router]);
 
   // Keep the spacer exactly as tall as the pinned footer so the last row is never covered.
   useEffect(() => {
@@ -163,12 +169,48 @@ export function MarksEntry({
     }, 250);
   }
 
-  async function done() {
-    if (timer.current) clearTimeout(timer.current);
-    await flush();
-    if (dirty.current.size) return; // still unsaved — stay so nothing is lost
-    toast.success("Changes saved");
-    router.push("/results");
+  /** Live mode: send the reviewed changes; the server notifies only those students' parents. */
+  async function saveChanges() {
+    if (!changes.length) return;
+    setSavingLive(true);
+    try {
+      const entries = changes.map((c) => ({ studentId: c.studentId, value: c.isAbsent ? null : c.value, absent: c.isAbsent }));
+      const res = await api<{ saved: number; notified: number; errors: { studentId: string; message: string }[] }>(`/assessments/${testId}/marks`, { method: "PUT", body: { entries } });
+      if (res.errors.length) toast.error(res.errors[0]!.message);
+      else {
+        try {
+          localStorage.removeItem(draftKey(testId));
+        } catch {
+          /* private mode */
+        }
+      }
+      if (res.saved) {
+        toast.success(
+          `${res.saved} mark${res.saved === 1 ? "" : "s"} updated`,
+          { description: res.notified ? `${res.notified} parent${res.notified === 1 ? "" : "s"} notified` : "No parent accounts linked to notify" },
+        );
+      }
+      setReviewChanges(false);
+      router.refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSavingLive(false);
+    }
+  }
+
+  function discardChanges() {
+    setCells(() => {
+      const init: Record<string, Cell> = {};
+      for (const r of rows) init[r.studentId] = { text: r.isAbsent ? "" : r.value != null ? fmtMark(r.value) : "", absent: r.isAbsent };
+      return init;
+    });
+    try {
+      localStorage.removeItem(draftKey(testId));
+    } catch {
+      /* private mode */
+    }
+    setReviewChanges(false);
   }
 
   function update(id: string, next: Cell) {
@@ -181,13 +223,14 @@ export function MarksEntry({
       }
       return all;
     });
-    dirty.current.add(id);
     setMissing((m) => {
       if (!m.has(id)) return m;
       const n = new Set(m);
       n.delete(id);
       return n;
     });
+    if (live) return; // held until the teacher reviews and saves
+    dirty.current.add(id);
     setState("saving");
     schedule();
   }
@@ -211,7 +254,7 @@ export function MarksEntry({
     try {
       const r = await api<{ notified: number }>(`/assessments/${testId}/publish`, { body: {} });
       localStorage.removeItem(draftKey(testId));
-      celebrate({ title: "Results published", subtitle: `${r.notified} parent${r.notified === 1 ? "" : "s"} notified · you can fix marks for ${editWindowMinutes} min`, mood: "proud" });
+      celebrate({ title: "Results published", subtitle: `${r.notified} parent${r.notified === 1 ? "" : "s"} notified · you can still edit marks any time`, mood: "proud" });
       setConfirm(false);
       router.refresh();
     } catch (err) {
@@ -227,8 +270,8 @@ export function MarksEntry({
   return (
     <>
       {live ? (
-        <Notice tone="info" icon={Timer} className="mb-3" title={`Published · you can still fix marks for ${fmtLeft(left)}`}>
-          Changes save on their own and update the result for parents and reports straight away. After that, the office can unlock it.
+        <Notice tone="info" icon={PencilLine} className="mb-3" title={`Published${publishedAt ? ` ${publishedAt}` : ""} · you can edit marks any time`}>
+          Change a mark, then tap <b>Save changes</b>. Only the parents of students whose marks you change are notified.
         </Notice>
       ) : (
         <ol className="mb-3 flex items-center gap-2 text-[13px] font-medium" aria-label="Steps">
@@ -253,7 +296,7 @@ export function MarksEntry({
         {parsed.map((p, i) => (
           <li
             key={p.studentId}
-            className={cn("flex items-center gap-3 px-3 py-2 sm:px-4", missing.has(p.studentId) && "bg-warning-soft/60", p.problem && "bg-danger-soft/50")}
+            className={cn("flex items-center gap-3 px-3 py-2 sm:px-4", (missing.has(p.studentId) || changedIds.has(p.studentId)) && "bg-warning-soft/60", p.problem && "bg-danger-soft/50")}
           >
             <span className="tabular w-7 shrink-0 text-center text-sm font-semibold text-muted">{p.rollNo}</span>
             <div className="min-w-0 flex-1">
@@ -262,6 +305,15 @@ export function MarksEntry({
               </label>
               {p.problem && <p className="text-xs font-semibold text-danger-fg" role="alert">{p.problem}</p>}
               {missing.has(p.studentId) && !p.problem && <p className="text-xs font-semibold text-warning-fg">Enter marks or mark Absent</p>}
+              {live && !p.problem && (changedIds.has(p.studentId) ? (
+                <p className="flex items-center gap-1 text-xs font-semibold text-warning-fg">
+                  Was {markLabel(rows[i]!)} <ArrowRight className="size-3" aria-hidden /> not saved yet
+                </p>
+              ) : p.empty ? (
+                <p className="text-xs font-medium text-muted">Blank — keeps {markLabel(rows[i]!)}</p>
+              ) : rows[i]!.amended ? (
+                <p className="text-xs font-medium text-info-fg">Updated after publishing</p>
+              ) : null)}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               {p.isAbsent ? (
@@ -328,12 +380,31 @@ export function MarksEntry({
               <span className="tabular">{entered}</span>/{rows.length} entered
               {stats.average != null && <span className="font-normal text-muted"> · avg <span className="tabular font-semibold text-fg">{fmtMark(stats.average)}</span></span>}
             </p>
-            <SaveIndicator state={state} problems={problems} />
+            {live ? (
+              problems ? (
+                <SaveIndicator state={state} problems={problems} />
+              ) : unsaved ? (
+                <p className="font-medium text-warning-fg">
+                  {changes.length} change{changes.length === 1 ? "" : "s"} not saved ·{" "}
+                  <button type="button" onClick={discardChanges} className="underline underline-offset-2 hover:text-fg">Undo</button>
+                </p>
+              ) : (
+                <p className="flex items-center gap-1 text-muted"><CheckCircle2 className="size-3.5 text-success" aria-hidden /> Published · up to date</p>
+              )
+            ) : (
+              <SaveIndicator state={state} problems={problems} />
+            )}
           </div>
           {live ? (
-            <Button onClick={done}>
-              <CheckCircle2 aria-hidden /> Done
-            </Button>
+            unsaved ? (
+              <Button onClick={() => setReviewChanges(true)} disabled={problems > 0}>
+                <ClipboardCheck aria-hidden /> Save changes
+              </Button>
+            ) : (
+              <Button variant="secondary" onClick={() => router.push("/results")}>
+                <CheckCircle2 aria-hidden /> Done
+              </Button>
+            )
           ) : (
             <Button onClick={() => setConfirm(true)} disabled={publishing || rows.length === 0}>
               <ClipboardCheck aria-hidden /> Review
@@ -349,7 +420,7 @@ export function MarksEntry({
           onOpenChange={setConfirm}
           size="lg"
           title="Review before publishing"
-          description={`Check every mark. Parents are notified when you publish, and you can still fix mistakes for ${editWindowMinutes} minutes after.`}
+          description="Check every mark. Parents are notified when you publish. You can still edit marks after publishing."
           footer={
             <>
               <Button variant="secondary" onClick={() => setConfirm(false)}>
@@ -414,27 +485,64 @@ export function MarksEntry({
           </div>
         </Sheet>
       )}
+
+      {live && (
+        <Sheet
+          open={reviewChanges}
+          onOpenChange={setReviewChanges}
+          title={`Save ${changes.length} change${changes.length === 1 ? "" : "s"}?`}
+          description="These marks change everywhere at once — results, reports and the parent app."
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setReviewChanges(false)}>
+                <PencilLine aria-hidden /> Keep editing
+              </Button>
+              <Button loading={savingLive} disabled={!changes.length || problems > 0} onClick={saveChanges}>
+                <Send aria-hidden /> Save & notify
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-3">
+            <Notice tone="info" icon={BellRing}>
+              Only the parents of {changes.length === 1 ? "this student" : `these ${changes.length} students`} get a “marks updated” notification. Nobody else is told.
+            </Notice>
+            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border" aria-label="Changed marks">
+              {changes.map((c) => {
+                const was = rows.find((r) => r.studentId === c.studentId)!;
+                return (
+                  <li key={c.studentId}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReviewChanges(false);
+                        focusStudent(c.studentId);
+                      }}
+                      className="flex w-full items-center gap-3 px-3 py-2.5 text-start hover:bg-surface-2"
+                      aria-label={`Edit marks for ${c.name}`}
+                    >
+                      <span className="tabular w-7 shrink-0 text-center text-sm font-semibold text-muted">{c.rollNo}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.name}</span>
+                      <span className="tabular text-sm text-muted line-through decoration-1">{markLabel(was)}</span>
+                      <ArrowRight className="size-3.5 shrink-0 text-subtle" aria-hidden />
+                      <span className="tabular min-w-12 text-end font-semibold">{markLabel(c)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <button type="button" onClick={discardChanges} className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-fg">
+              <Undo2 className="size-4" aria-hidden /> Undo all changes
+            </button>
+          </div>
+        </Sheet>
+      )}
     </>
   );
 }
 
-/** Seconds left until `until` (ISO), ticking every second; Infinity when there is no deadline. */
-function useCountdown(until: string | null) {
-  const end = until ? new Date(until).getTime() : null;
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (end == null) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [end]);
-  return end == null ? Infinity : Math.max(0, Math.floor((end - now) / 1000));
-}
-
-function fmtLeft(sec: number) {
-  if (!Number.isFinite(sec)) return "";
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${m}:${String(s).padStart(2, "0")} min`;
+function markLabel(m: { value: number | null; isAbsent: boolean }) {
+  return m.isAbsent ? "Absent" : m.value != null ? fmtMark(m.value) : "—";
 }
 
 function Mini({ label, value }: { label: string; value: string }) {

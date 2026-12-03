@@ -6,7 +6,7 @@ import type { Ctx } from "@/server/auth/session";
 
 /** Categories users can mute for push (account/security is never optional — FR-NOT-03). */
 export const CATEGORIES: { key: string; label: string; roles: Ctx["role"][] }[] = [
-  { key: "result", label: "Results published or corrected", roles: ["parent"] },
+  { key: "result", label: "Results published or updated", roles: ["parent"] },
   { key: "homework", label: "Homework", roles: ["parent"] },
   { key: "fee", label: "Fee updates & reminders", roles: ["parent"] },
   { key: "announcement", label: "Announcements", roles: ["parent", "teacher", "admin", "super_admin"] },

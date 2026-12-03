@@ -11,7 +11,6 @@ import {
   examGroups,
   marks,
   notifications,
-  roleAssignments,
   students,
   subjects,
   users,
@@ -28,14 +27,7 @@ import { getSettings, requireCurrentYear } from "./academy";
 import { logActivity } from "./audit";
 import { parentsOf, queueNotifications } from "./notify";
 
-/** After publishing, marks stay editable this long without an office unlock. */
-export const EDIT_WINDOW_MINUTES = 20;
-
-/** Published, but still inside the short post-publish edit window. */
-export const inEditWindow = (a: { status: string; editableUntil: Date | null }, now = new Date()) =>
-  a.status === "published" && a.editableUntil != null && a.editableUntil.getTime() > now.getTime();
-
-/** Text parents see for one student's mark — shared by publish and in-window edits. */
+/** Text parents see for one student's mark — shared by publish and post-publish edits. */
 function resultText(m: { value: number | null; isAbsent: boolean } | undefined, total: number, scale: Parameters<typeof gradeFor>[1]) {
   if (!m) return "";
   if (m.isAbsent) return "Absent";
@@ -196,14 +188,12 @@ export async function listAssessments(ctx: Ctx, f: { classId?: string; status?: 
       status: assessments.status,
       publishedAt: assessments.publishedAt,
       correctedAt: assessments.correctedAt,
-      correctionRequestedAt: assessments.correctionRequestedAt,
       classId: classes.id,
       className: classes.name,
       subjectName: subjects.name,
       entered: sql<number>`(select count(*)::int from ${marks} m where m.assessment_id = "assessments"."id")`,
       // Class average as a percentage of the total (absent excluded).
       avgPct: sql<number | null>`(select round(avg(m.value) * 100 / "assessments"."total_marks", 1)::float from ${marks} m where m.assessment_id = "assessments"."id" and not m.is_absent and m.value is not null)`,
-      editableUntil: assessments.editableUntil,
     })
     .from(assessments)
     .innerJoin(classSubjects, eq(classSubjects.id, assessments.classSubjectId))
@@ -231,24 +221,25 @@ export async function getMarksSheet(ctx: Ctx, id: string) {
     if (!isStaffAdmin(ctx.role) && ctx.role !== "teacher") throw forbidden();
     const list = await roster(tx, a.classSubjectId, classId, a.date);
     const existing = await tx
-      .select({ studentId: marks.studentId, value: marks.value, isAbsent: marks.isAbsent, name: students.name })
+      .select({ studentId: marks.studentId, value: marks.value, isAbsent: marks.isAbsent, amendedAt: marks.amendedAt, name: students.name })
       .from(marks)
       .innerJoin(students, eq(students.id, marks.studentId))
       .where(eq(marks.assessmentId, id));
     const byId = new Map(existing.map((m) => [m.studentId, m]));
     const rosterIds = new Set(list.map((r) => r.id));
     const rows = [
-      ...list.map((r) => ({ studentId: r.id, name: r.name, rollNo: r.roll_no, value: byId.get(r.id)?.value ?? null, isAbsent: byId.get(r.id)?.isAbsent ?? false })),
+      ...list.map((r) => {
+        const m = byId.get(r.id);
+        return { studentId: r.id, name: r.name, rollNo: r.roll_no, value: m?.value ?? null, isAbsent: m?.isAbsent ?? false, amended: !!m?.amendedAt };
+      }),
       // Marks for students no longer on the roster stay visible (history).
-      ...existing.filter((m) => !rosterIds.has(m.studentId)).map((m) => ({ studentId: m.studentId, name: m.name, rollNo: "—", value: m.value, isAbsent: m.isAbsent })),
+      ...existing.filter((m) => !rosterIds.has(m.studentId)).map((m) => ({ studentId: m.studentId, name: m.name, rollNo: "—", value: m.value, isAbsent: m.isAbsent, amended: !!m.amendedAt })),
     ];
     const [teacher] = await tx
       .select({ name: users.name })
       .from(classSubjectTeachers)
       .innerJoin(users, eq(users.id, classSubjectTeachers.teacherId))
       .where(and(eq(classSubjectTeachers.classSubjectId, a.classSubjectId), isNull(classSubjectTeachers.toDate)));
-    const inWindow = inEditWindow(a);
-    const editable = a.status !== "published" || inWindow;
     return {
       id: a.id,
       title: a.title,
@@ -257,11 +248,8 @@ export async function getMarksSheet(ctx: Ctx, id: string) {
       totalMarks: a.totalMarks,
       status: a.status,
       publishedAt: a.publishedAt,
-      editableUntil: inWindow ? a.editableUntil : null,
       correctedAt: a.correctedAt,
       unlockReason: a.unlockReason,
-      correctionRequestedAt: a.correctionRequestedAt,
-      correctionRequestNote: a.correctionRequestNote,
       classSubjectId: a.classSubjectId,
       classId,
       className,
@@ -271,10 +259,9 @@ export async function getMarksSheet(ctx: Ctx, id: string) {
       stats: classStats(rows, a.totalMarks, settings.passPercent),
       passPercent: settings.passPercent,
       can: {
-        edit: editable,
+        // Marks stay editable for good; edits after publishing notify only the affected parents.
+        edit: true,
         publish: a.status !== "published",
-        unlock: a.status === "published" && !inWindow && isStaffAdmin(ctx.role),
-        requestCorrection: a.status === "published" && !inWindow && ctx.role === "teacher",
         delete: a.status === "draft" && !a.publishedAt,
       },
     };
@@ -285,9 +272,9 @@ export type MarkEntry = { studentId: string; value: number | null; absent: boole
 
 /**
  * BR-RES-02: valid rows saved, invalid rows reported per row (drafts allow partial).
- * Inside the post-publish edit window the published result is edited in place:
- * every surface reads marks live, so the change shows everywhere at once; the
- * parents' result notification is rewritten to match and each change is audited.
+ * A published result can be edited at any time: every surface reads marks live,
+ * so the change shows everywhere at once. Each changed mark is audited (old → new),
+ * stamped `amended_at`, and only that student's parents are told it was updated.
  */
 export async function saveMarks(ctx: Ctx, id: string, entries: MarkEntry[]) {
   const [peek] = await db.select({ cs: assessments.classSubjectId }).from(assessments).where(and(eq(assessments.id, id), eq(assessments.academyId, ctx.academyId)));
@@ -295,15 +282,17 @@ export async function saveMarks(ctx: Ctx, id: string, entries: MarkEntry[]) {
   await assertCanEditCs(ctx, peek.cs);
   const settings = await getSettings(ctx.academyId);
   return db.transaction(async (tx) => {
-    // Row lock: a save racing the window's end or a publish sees one consistent state.
+    // Row lock: a save racing a publish (or another save) sees one consistent state.
     await execRows(tx as never, sql`select 1 from assessments where id = ${id} for update`);
     const { a, classId, subjectName } = await loadAssessment(tx, ctx, id);
-    const live = inEditWindow(a);
-    if (a.status === "published" && !live) throw conflict("LOCKED", "The edit time is over and results are locked. Ask the office to unlock.");
+    const live = a.status === "published";
+    // Legacy "unlocked" tests were published before; their changes are flagged too.
+    const afterPublish = a.publishedAt != null && a.status !== "draft";
     const allowed = new Set((await roster(tx, a.classSubjectId, classId, a.date)).map((r) => r.id));
     const existing = new Map((await tx.select().from(marks).where(eq(marks.assessmentId, id))).map((m) => [m.studentId, m]));
     const errors: { studentId: string; message: string }[] = [];
     const changed: { studentId: string; value: number | null; isAbsent: boolean }[] = [];
+    const now = new Date();
     let saved = 0;
 
     for (const e of entries) {
@@ -324,16 +313,18 @@ export async function saveMarks(ctx: Ctx, id: string, entries: MarkEntry[]) {
       const value = absent ? null : e.value;
       if (!absent && value == null) {
         if (before) await tx.delete(marks).where(eq(marks.id, before.id));
+        else continue;
       } else {
         if (before && before.value === value && before.isAbsent === absent) continue;
+        const stamp = afterPublish ? { amendedAt: now } : {};
         await tx
           .insert(marks)
-          .values({ assessmentId: id, studentId: e.studentId, value, isAbsent: absent, updatedBy: ctx.userId })
-          .onConflictDoUpdate({ target: [marks.assessmentId, marks.studentId], set: { value, isAbsent: absent, updatedBy: ctx.userId, updatedAt: new Date() } });
+          .values({ assessmentId: id, studentId: e.studentId, value, isAbsent: absent, updatedBy: ctx.userId, ...stamp })
+          .onConflictDoUpdate({ target: [marks.assessmentId, marks.studentId], set: { value, isAbsent: absent, updatedBy: ctx.userId, updatedAt: now, ...stamp } });
       }
       saved++;
-      // FR-RES-05: edits to published marks (in the window, or after unlock) are logged old → new per mark.
-      if (a.status === "unlocked" || live) {
+      // FR-RES-05: every change to a published result is logged old → new per mark.
+      if (afterPublish) {
         await logActivity(tx, ctx, {
           action: live ? "mark.edit" : "mark.correct",
           entityType: "assessment",
@@ -341,22 +332,58 @@ export async function saveMarks(ctx: Ctx, id: string, entries: MarkEntry[]) {
           summary: `${live ? "Edited" : "Corrected"} ${subjectName} “${a.title}” mark`,
           before: { studentId: e.studentId, value: before?.value ?? null, absent: before?.isAbsent ?? false },
           after: { studentId: e.studentId, value, absent },
-          reason: live ? "Edited within the publish window" : a.unlockReason,
+          reason: live ? "Edited after publishing" : a.unlockReason,
         });
       }
       if (live) changed.push({ studentId: e.studentId, value, isAbsent: absent });
     }
 
-    // Keep what parents were told in step with the edited marks.
-    for (const c of changed) {
-      await tx
-        .update(notifications)
-        .set({ body: `${subjectName} — ${a.title}: ${resultText(c, a.totalMarks, settings.gradeScale)}` })
-        .where(and(inArray(notifications.type, ["result.published", "result.corrected"]), eq(notifications.link, `/results?student=${c.studentId}&test=${id}`)));
+    let notified = 0;
+    if (changed.length) {
+      notified = await notifyMarksUpdated(tx, ctx, { id, title: a.title, totalMarks: a.totalMarks, subjectName }, changed, settings.gradeScale);
+      await tx.update(assessments).set({ version: sql`${assessments.version} + 1` }).where(eq(assessments.id, id));
     }
-    if (changed.length) await tx.update(assessments).set({ version: sql`${assessments.version} + 1` }).where(eq(assessments.id, id));
-    return { saved, errors };
+    return { saved, errors, notified };
   });
+}
+
+/**
+ * Tell the parents of each changed student — and nobody else — that the teacher
+ * updated the mark. One alert per parent, student and test while it is unread:
+ * a second save refreshes that alert instead of stacking another one.
+ */
+async function notifyMarksUpdated(
+  tx: Tx,
+  ctx: Ctx,
+  t: { id: string; title: string; totalMarks: number; subjectName: string },
+  changed: { studentId: string; value: number | null; isAbsent: boolean }[],
+  scale: Parameters<typeof gradeFor>[1],
+) {
+  const ids = changed.map((c) => c.studentId);
+  const parents = await parentsOf(tx, ids);
+  if (!parents.size) return 0;
+  const names = new Map((await tx.select({ id: students.id, name: students.name }).from(students).where(inArray(students.id, ids))).map((s) => [s.id, s.name]));
+  const who = ctx.role === "teacher" ? "The teacher" : "The school";
+  const fresh = [];
+  let notified = 0;
+  for (const c of changed) {
+    const first = (names.get(c.studentId) ?? "your child").split(" ")[0];
+    const link = `/results?student=${c.studentId}&test=${t.id}`;
+    const title = `${t.subjectName} marks updated for ${first}`;
+    const body = `${who} updated ${t.subjectName} — ${t.title}. New result: ${resultText(c, t.totalMarks, scale)}`;
+    for (const userId of parents.get(c.studentId) ?? []) {
+      notified++;
+      const [open] = await tx
+        .select({ id: notifications.id })
+        .from(notifications)
+        .where(and(eq(notifications.userId, userId), eq(notifications.type, "result.updated"), eq(notifications.link, link), isNull(notifications.readAt)))
+        .limit(1);
+      if (open) await tx.update(notifications).set({ title, body }).where(eq(notifications.id, open.id));
+      else fresh.push({ userId, role: "parent" as const, type: "result.updated", title, body, pushText: `${first}'s ${t.subjectName} marks were updated — tap to view`, link });
+    }
+  }
+  await queueNotifications(tx, fresh);
+  return notified;
 }
 
 /** BR-RES-03/04/05: all students need a value or Absent; locks; notifies parents. */
@@ -388,7 +415,6 @@ export async function publishAssessment(ctx: Ctx, id: string) {
         status: "published",
         publishedAt: a.publishedAt ?? now,
         publishedBy: ctx.userId,
-        editableUntil: new Date(now.getTime() + EDIT_WINDOW_MINUTES * 60_000),
         correctedAt: correcting ? now : a.correctedAt,
         correctionRequestedAt: correcting ? null : a.correctionRequestedAt,
         version: sql`${assessments.version} + 1`,
@@ -441,56 +467,6 @@ export async function publishAssessment(ctx: Ctx, id: string) {
   });
 }
 
-/** FR-RES-05: Admin / Super Admin, with reason. */
-export async function unlockAssessment(ctx: Ctx, id: string, reason: string) {
-  if (!isStaffAdmin(ctx.role)) throw forbidden();
-  if (reason.trim().length < 3) throw badRequest("REASON_REQUIRED", "Give a reason", { fields: { reason: "Give a reason" } });
-  await db.transaction(async (tx) => {
-    const { a, subjectName } = await loadAssessment(tx, ctx, id);
-    if (a.status !== "published") throw conflict("NOT_PUBLISHED", "Only published results can be unlocked");
-    await tx.update(assessments).set({ status: "unlocked", unlockReason: reason.trim(), version: sql`${assessments.version} + 1` }).where(eq(assessments.id, id));
-    await logActivity(tx, ctx, { action: "assessment.unlock", entityType: "assessment", entityId: id, summary: `Unlocked ${subjectName} “${a.title}”`, reason });
-    // Let the subject teacher know they can correct it.
-    const [t] = await tx
-      .select({ id: classSubjectTeachers.teacherId })
-      .from(classSubjectTeachers)
-      .where(and(eq(classSubjectTeachers.classSubjectId, a.classSubjectId), isNull(classSubjectTeachers.toDate)));
-    if (t) {
-      await queueNotifications(tx, [
-        { userId: t.id, role: "teacher", type: "result.unlocked", title: `${subjectName} “${a.title}” unlocked`, body: `Unlocked for correction: ${reason}`, link: `/results/${id}` },
-      ]);
-    }
-  });
-}
-
-/** FR-RES-05: teacher asks the office to unlock. */
-export async function requestCorrection(ctx: Ctx, id: string, note: string) {
-  if (ctx.role !== "teacher") throw forbidden();
-  await assertCanEditCs(ctx, (await db.select({ cs: assessments.classSubjectId }).from(assessments).where(eq(assessments.id, id)))[0]?.cs ?? "");
-  await db.transaction(async (tx) => {
-    const { a, subjectName, className } = await loadAssessment(tx, ctx, id);
-    if (a.status !== "published") throw conflict("NOT_PUBLISHED", "This test isn't published");
-    await tx.update(assessments).set({ correctionRequestedAt: new Date(), correctionRequestNote: note.trim() || null }).where(eq(assessments.id, id));
-    const admins = await tx
-      .select({ userId: roleAssignments.userId, role: roleAssignments.role })
-      .from(roleAssignments)
-      .innerJoin(users, eq(users.id, roleAssignments.userId))
-      .where(and(eq(users.academyId, ctx.academyId), eq(roleAssignments.active, true), inArray(roleAssignments.role, ["admin", "super_admin"])));
-    await queueNotifications(
-      tx,
-      admins.map((x) => ({
-        userId: x.userId,
-        role: x.role,
-        type: "result.correction_request",
-        title: `Correction requested · ${subjectName} ${className}`,
-        body: `${ctx.name} asked to correct “${a.title}”${note.trim() ? `: ${note.trim()}` : ""}`,
-        link: `/results/${id}`,
-      })),
-    );
-    await logActivity(tx, ctx, { action: "assessment.correction_request", entityType: "assessment", entityId: id, summary: `Requested correction for “${a.title}”`, reason: note });
-  });
-}
-
 // ─── Student / parent views ─────────────────────────────────────────────────
 export type StudentResult = {
   assessmentId: string;
@@ -508,7 +484,10 @@ export type StudentResult = {
   classAveragePct: number | null;
   position: number | null;
   outOf: number;
+  /** The office corrected this result through the legacy unlock → republish flow. */
   corrected: boolean;
+  /** This student's mark was changed after the result was published. */
+  updatedAt: Date | null;
 };
 
 /** FR-RES-07/09: published results for one student, with per-subject summaries. */
@@ -528,6 +507,7 @@ export async function studentResults(ctx: Ctx, studentId: string) {
       correctedAt: assessments.correctedAt,
       value: marks.value,
       absent: marks.isAbsent,
+      amendedAt: marks.amendedAt,
     })
     .from(marks)
     .innerJoin(assessments, eq(assessments.id, marks.assessmentId))
@@ -563,6 +543,7 @@ export async function studentResults(ctx: Ctx, studentId: string) {
       position: showPos ? (positions(peers).get(studentId) ?? null) : null,
       outOf: stats.appeared,
       corrected: !!m.correctedAt,
+      updatedAt: m.amendedAt,
     };
   });
 

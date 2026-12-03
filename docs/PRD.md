@@ -270,7 +270,7 @@ On desktop (≥ 1024 px) the same items appear as a left sidebar with wider tabl
 | FR-RES-02 | Admin can create an **exam for a whole class** (e.g. "Mid-term") which creates one test per subject for the respective teachers. | S |
 | FR-RES-03 | **Marks entry in front of names** (§5.1): only students taking that subject; values 0 … total (half marks allowed, e.g. 17.5); **A = Absent**; autosave draft. | M |
 | FR-RES-04 | **Publish**: teacher publishes when all students have a value (marks or A). Published results are visible to parents immediately and they get a notification. | M |
-| FR-RES-05 | Published results are **locked**. To correct, Admin/Super Admin unlocks with a reason; the teacher (or admin) edits and republishes; the parent sees "Corrected on <date>"; old and new values are logged. Teachers can request a correction. | M |
+| FR-RES-05 | Published marks stay **editable at any time** by the subject teacher (or admin) — no time limit, no unlock. The teacher reviews the changed marks and saves; only the parents of students whose marks changed are notified ("marks updated"), and they see "Marks updated by teacher · <date>" on that result. Old and new values are logged. | M |
 | FR-RES-06 | Per test, staff see: class average, highest, lowest, number passed (pass % configurable, default 40%). | M |
 | FR-RES-07 | Parent sees per test: marks / total, percentage, grade; class average (setting, default on); position in class (setting, default off). | M |
 | FR-RES-08 | Grade scale configurable by Super Admin (default in Appendix B). | M |

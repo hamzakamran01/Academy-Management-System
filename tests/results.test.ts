@@ -4,15 +4,7 @@ import { db } from "@/server/db";
 import { activityLog, assessments, classSubjects, classSubjectTeachers, notifications, parentLinks, subjects } from "@/server/db/schema";
 import { todayPkt } from "@/lib/dates";
 import type { Ctx } from "@/server/auth/session";
-import {
-  createAssessment,
-  EDIT_WINDOW_MINUTES,
-  getMarksSheet,
-  publishAssessment,
-  saveMarks,
-  studentResults,
-  unlockAssessment,
-} from "@/server/modules/results";
+import { createAssessment, getMarksSheet, publishAssessment, saveMarks, studentResults } from "@/server/modules/results";
 import { makeAcademy, makeClass, makeStudent, makeUser } from "./fixtures";
 
 /** SRS §11.2 tests 8 (lock & correction) and 9 (validation), FR-RES-03/04/05. */
@@ -60,42 +52,65 @@ describe("results", () => {
     expect(res.notified).toBe(1);
     const sheet = await getMarksSheet(teacher, testId);
     expect(sheet.stats).toMatchObject({ average: 17.8, highest: 18, lowest: 17.5, appeared: 2, absent: 1 });
-    expect(sheet.can).toMatchObject({ edit: true, publish: false, requestCorrection: false });
-    expect(sheet.editableUntil!.getTime() - Date.now()).toBeGreaterThan((EDIT_WINDOW_MINUTES - 1) * 60_000);
+    expect(sheet.can).toMatchObject({ edit: true, publish: false });
     const [n] = await db.select().from(notifications).where(eq(notifications.userId, parent.userId));
     expect(n!.body).toContain("18/25");
     expect(n!.pushText).not.toMatch(/\d+\/25/); // no marks on the lock screen (BR-NOT-02)
   });
 
-  it("allows fixing marks for a short time after publishing, everywhere at once", async () => {
-    await saveMarks(teacher, testId, [{ studentId: ids[0]!, value: 19, absent: false }]);
-    const view = await studentResults(parent, ids[0]!);
-    expect(view.items[0]).toMatchObject({ value: 19, corrected: false });
-    const notes = await db.select().from(notifications).where(eq(notifications.userId, parent.userId));
-    expect(notes).toHaveLength(1); // no second alert, but the first one now says 19
-    expect(notes[0]!.body).toContain("19/25");
-    const [log] = await db.select().from(activityLog).where(and(eq(activityLog.entityId, testId), eq(activityLog.action, "mark.edit")));
-    expect(log!.before).toMatchObject({ value: 18 });
-    expect(log!.after).toMatchObject({ value: 19 });
+  it("keeps published marks editable for good and notifies only that student's parents", async () => {
+    // Long after publishing (the old 20-minute window is ignored).
+    await db.update(assessments).set({ publishedAt: new Date(Date.now() - 3 * 86_400_000), editableUntil: new Date(Date.now() - 3 * 86_400_000) }).where(eq(assessments.id, testId));
+    const saraParent = await makeUser(admin.academyId, "parent", "Sara Parent");
+    await db.insert(parentLinks).values({ parentUserId: saraParent.userId, studentId: ids[1]!, relation: "mother" });
+    expect((await getMarksSheet(teacher, testId)).can.edit).toBe(true);
+
+    const r = await saveMarks(teacher, testId, [{ studentId: ids[0]!, value: 19, absent: false }]);
+    expect(r).toMatchObject({ saved: 1, notified: 1 });
+    const updated = async () => db.select().from(notifications).where(and(eq(notifications.userId, parent.userId), eq(notifications.type, "result.updated")));
+    let [note] = await updated();
+    expect(note!.body).toContain("19/25");
+    expect(note!.link).toBe(`/results?student=${ids[0]}&test=${testId}`);
+    expect(note!.pushText).not.toMatch(/\d+\/25/); // no marks on the lock screen (BR-NOT-02)
+    // Sara's parent is not told about Ali's change.
+    expect(await db.select().from(notifications).where(eq(notifications.userId, saraParent.userId))).toHaveLength(0);
+
+    // A second edit while the alert is unread refreshes it instead of stacking another.
+    await saveMarks(teacher, testId, [{ studentId: ids[0]!, value: 20, absent: false }]);
+    expect(await updated()).toHaveLength(1);
+    [note] = await updated();
+    expect(note!.body).toContain("20/25");
+    // Saving the same value again is not a change: nobody is notified.
+    expect(await saveMarks(teacher, testId, [{ studentId: ids[0]!, value: 20, absent: false }])).toMatchObject({ saved: 0, notified: 0 });
+    // Once read, the next change is a fresh alert.
+    await db.update(notifications).set({ readAt: new Date() }).where(eq(notifications.id, note!.id));
+    await saveMarks(teacher, testId, [{ studentId: ids[0]!, value: 18, absent: false }]);
+    expect(await updated()).toHaveLength(2);
+
+    // Parent portal: only Ali's result is flagged as updated.
+    const ali = await studentResults(parent, ids[0]!);
+    expect(ali.items[0]).toMatchObject({ value: 18, corrected: false });
+    expect(ali.items[0]!.updatedAt).toBeInstanceOf(Date);
+    expect((await studentResults(saraParent, ids[1]!)).items[0]!.updatedAt).toBeNull();
+    expect((await getMarksSheet(teacher, testId)).rows.find((x) => x.studentId === ids[0])).toMatchObject({ amended: true });
+
+    // Every change is audited old → new.
+    const logs = await db.select().from(activityLog).where(and(eq(activityLog.entityId, testId), eq(activityLog.action, "mark.edit")));
+    expect(logs).toHaveLength(3);
+    expect(logs.some((l) => (l.before as { value: number }).value === 18 && (l.after as { value: number }).value === 19)).toBe(true);
+
     // A cleared box can never leave a published student without a result.
     await saveMarks(teacher, testId, [{ studentId: ids[1]!, value: null, absent: false }]);
-    expect((await getMarksSheet(teacher, testId)).rows.find((r) => r.studentId === ids[1])).toMatchObject({ isAbsent: true });
-    await saveMarks(teacher, testId, [
-      { studentId: ids[0]!, value: 18, absent: false },
-      { studentId: ids[1]!, value: 17.5, absent: false },
-    ]);
-
-    // Window over → locked; the teacher asks the office instead.
-    await db.update(assessments).set({ editableUntil: new Date(Date.now() - 1000) }).where(eq(assessments.id, testId));
-    await expect(saveMarks(teacher, testId, [{ studentId: ids[0]!, value: 19, absent: false }])).rejects.toMatchObject({ status: 409 });
-    const locked = await getMarksSheet(teacher, testId);
-    expect(locked.can).toMatchObject({ edit: false, requestCorrection: true });
-    expect(locked.editableUntil).toBeNull();
+    expect((await getMarksSheet(teacher, testId)).rows.find((x) => x.studentId === ids[1])).toMatchObject({ isAbsent: true });
+    await saveMarks(admin, testId, [{ studentId: ids[1]!, value: 17.5, absent: false }]);
+    const [saraNote] = await db.select().from(notifications).where(eq(notifications.userId, saraParent.userId));
+    expect(saraNote!.body).toMatch(/^The school updated/);
+    // Other teachers still can't touch it.
+    await expect(saveMarks(other, testId, [{ studentId: ids[0]!, value: 10, absent: false }])).rejects.toMatchObject({ status: 403 });
   });
 
-  it("unlock → correct 18 → 21 → republish shows Corrected and logs old/new (SRS 11.2 #8)", async () => {
-    await expect(unlockAssessment(teacher, testId, "Typo")).rejects.toMatchObject({ status: 403 });
-    await unlockAssessment(admin, testId, "Typo in Ali's marks");
+  it("legacy unlocked tests: correct 18 → 21 → republish shows Corrected and logs old/new (SRS 11.2 #8)", async () => {
+    await db.update(assessments).set({ status: "unlocked", unlockReason: "Typo in Ali's marks" }).where(eq(assessments.id, testId));
     await saveMarks(teacher, testId, [{ studentId: ids[0]!, value: 21, absent: false }]);
     const res = await publishAssessment(teacher, testId);
     expect(res.notified).toBe(1);
