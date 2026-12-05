@@ -99,7 +99,7 @@ export function StudentActions({
           }}
         />
       )}
-      <SetupLinkSheet info={link} academyName={academyName} onClose={() => setLink(null)} />
+      <SetupLinkSheet info={link} audience="parent" academyName={academyName} onClose={() => setLink(null)} />
     </>
   );
 }
@@ -366,7 +366,7 @@ export function ParentRowActions({ studentId, parentId, name, phone, invited, ac
           <UserMinus />
         </Button>
       )}
-      <SetupLinkSheet info={link} academyName={academyName} onClose={() => setLink(null)} />
+      <SetupLinkSheet info={link} audience="parent" academyName={academyName} onClose={() => setLink(null)} />
     </div>
   );
 }

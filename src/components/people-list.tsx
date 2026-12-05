@@ -126,7 +126,7 @@ export function PeopleList({
           }}
         />
       )}
-      <SetupLinkSheet info={link} academyName={academyName} onClose={() => setLink(null)} />
+      <SetupLinkSheet info={link} audience={role === "parent" ? "parent" : "staff"} academyName={academyName} onClose={() => setLink(null)} />
     </>
   );
 }

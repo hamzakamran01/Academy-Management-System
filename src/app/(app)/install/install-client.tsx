@@ -10,8 +10,7 @@ import { Notice } from "@/components/ui/feedback";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { APP_NAME } from "@/lib/brand";
-
-type BIP = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+import { useInstall } from "@/lib/use-install";
 
 function b64ToUint8(base64: string) {
   const pad = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -21,22 +20,16 @@ function b64ToUint8(base64: string) {
 
 /** UX-11 / FR-NOT-03: install the PWA and turn on push. */
 export function InstallCard() {
-  const [platform, setPlatform] = useState<"ios" | "android" | "other">("other");
-  const [standalone, setStandalone] = useState(false);
-  const [prompt, setPrompt] = useState<BIP | null>(null);
+  const { platform, standalone, canPrompt, promptInstall } = useInstall();
+  const [installed, setInstalled] = useState(false);
 
-  useEffect(() => {
-    const ua = navigator.userAgent;
-    setPlatform(/iPhone|iPad|iPod/i.test(ua) ? "ios" : /Android/i.test(ua) ? "android" : "other");
-    setStandalone(window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      setPrompt(e as BIP);
-    };
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
-  }, []);
-
+  if (installed) {
+    return (
+      <Notice tone="success" icon={Smartphone} title={`${APP_NAME} is installed`}>
+        Open it from your home screen — it sits with your other apps.
+      </Notice>
+    );
+  }
   if (standalone) {
     return (
       <Notice tone="success" icon={Smartphone} title={`${APP_NAME} is installed`}>
@@ -61,16 +54,8 @@ export function InstallCard() {
             </Step>
             <Step n={4}>Open {APP_NAME} from your home screen and turn on notifications below.</Step>
           </ol>
-        ) : prompt ? (
-          <Button
-            size="lg"
-            block
-            onClick={async () => {
-              await prompt.prompt();
-              await prompt.userChoice;
-              setPrompt(null);
-            }}
-          >
+        ) : canPrompt ? (
+          <Button size="lg" block onClick={async () => setInstalled(await promptInstall())}>
             <Download aria-hidden /> Install {APP_NAME}
           </Button>
         ) : (

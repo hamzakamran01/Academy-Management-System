@@ -24,6 +24,7 @@ export const users = pgTable(
     lockedUntil: ts("locked_until"),
     lastLoginAt: ts("last_login_at"),
     lastActiveAt: ts("last_active_at"),
+    appInstalledAt: ts("app_installed_at"), // first launch from the home screen
     notificationPrefs: jsonb("notification_prefs")
       .$type<NotificationPrefs>()
       .notNull()

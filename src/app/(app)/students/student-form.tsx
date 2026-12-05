@@ -344,6 +344,7 @@ export function StudentForm({
       {links.length > 0 && (
         <SetupLinkSheet
           info={links[0]!}
+          audience="parent"
           continueLabel={links.length > 1 ? "Next parent" : "View student"}
           academyName={academyName}
           onClose={() => {

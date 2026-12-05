@@ -78,7 +78,8 @@ export async function findSetupToken(raw: string) {
     .innerJoin(users, eq(users.id, setupTokens.userId))
     .where(eq(setupTokens.tokenHash, hashToken(raw)));
   if (!row || row.usedAt || row.expiresAt < new Date()) return null;
-  return { id: row.id, userId: row.userId, name: row.name, phone: row.phone, isReset: !!row.hasPassword, strong: await isOwner(row.userId) };
+  const role = await defaultRole(row.userId);
+  return { id: row.id, userId: row.userId, name: row.name, phone: row.phone, isReset: !!row.hasPassword, strong: role === "super_admin", isParent: role === "parent" };
 }
 
 /** Owners see all money and salaries, so their passwords must be a little stronger. */

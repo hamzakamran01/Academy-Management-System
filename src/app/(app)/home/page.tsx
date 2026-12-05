@@ -10,8 +10,11 @@ import { AdminHome } from "./admin-home";
 import { OwnerHome } from "./owner-home";
 import { ParentHome } from "./parent-home";
 import { TeacherHome, teacherClasses } from "./teacher-home";
-import { APP_NAME } from "@/lib/brand";
 import { formatDate } from "@/lib/format";
+import { eq } from "drizzle-orm";
+import { InstallNudge } from "@/components/install-nudge";
+import { db } from "@/server/db";
+import { users } from "@/server/db/schema";
 
 export const metadata: Metadata = { title: "Home" };
 export const dynamic = "force-dynamic";
@@ -24,7 +27,11 @@ function greeting(): string {
 /** Role homes (PRD §4.2, FR-DSH-01…04). */
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ welcome?: string; denied?: string; student?: string; class?: string }> }) {
   const ctx = await requireCtx();
-  const [academy, sp] = await Promise.all([getAcademy(ctx.academyId), searchParams]);
+  const [academy, sp, [me]] = await Promise.all([
+    getAcademy(ctx.academyId),
+    searchParams,
+    db.select({ appInstalledAt: users.appInstalledAt }).from(users).where(eq(users.id, ctx.userId)),
+  ]);
   const first = ctx.name.split(" ")[0];
 
   let body: React.ReactNode;
@@ -42,11 +49,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return (
     <>
       {header}
-      {sp.welcome === "1" && (
-        <Notice tone="success" className="mb-4" title="You're all set">
-          Your password is saved. Add {APP_NAME} to your home screen from More → Install app.
-        </Notice>
-      )}
+      <InstallNudge installed={!!me?.appInstalledAt} welcome={sp.welcome === "1"} isParent={ctx.role === "parent"} />
       {sp.denied === "1" && <Notice tone="warning" className="mb-4">That page isn't available for your role.</Notice>}
       {body}
     </>
